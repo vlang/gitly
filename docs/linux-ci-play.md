@@ -20,7 +20,7 @@ The runner reads `.gitly-ci.linux.yml` from the exact pushed commit. It builds V
 then runs doctor, self-compilation, test-runner, math, assembly, and self-test
 checks. The macOS configuration is independent. Jobs run in disposable Docker
 workspaces with one CPU, 1100 MB memory, one V test worker, and a 60-minute
-timeout. TCC bootstrapping keeps compilation within this host's memory limit.
+timeout. Clang bootstrapping fits this host's memory limit; the V test jobs use bundled TCC.
 
 The private `gitly_ci/` subproject is a separate Git repository, ignored by the
 main Gitly repository. Its `linux/README.md` contains installation, compilation,
@@ -42,11 +42,13 @@ wrapper shipped with this deployment to honor `CI_HOST`.
 
 Deployment receipts (2026-11-08):
 
-- Private CI source commits: `65a8c92` and `b3c19f8`.
-- The final non-root container smoke pipeline was run `7` and passed.
+- Private CI source commits: `65a8c92`, `b3c19f8`, and `622ddd1`.
+- The final non-root container smoke pipelines passed, including execution from
+  container `/tmp`.
 - GitHub push run: [42449680658](https://github.com/vlang/v/actions/runs/42449680658).
 - The initial attempt exposed container bootstrap limits; attempt 2 uses the
-  corrected executable temporary mount and TCC image.
+  corrected executable temporary mount. Attempt 3 uses Clang for bootstrapping
+  because Debian TCC lacks a type macro used by the current portable snapshot.
 
 Executable SHA-256:
 
@@ -57,7 +59,7 @@ Executable SHA-256:
 Allowed Docker image ID:
 
 ```text
-sha256:2a4889c16521a8b5ddaa90cdbd00baf905e957f8fc04532b5744ff041b242136
+sha256:89495dabd88bce5efc8794213d65383003c1fe154325e0bdc733a5a4eebb1d66
 ```
 
 Useful checks:
