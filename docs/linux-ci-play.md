@@ -21,6 +21,8 @@ then runs doctor, self-compilation, test-runner, math, assembly, and self-test
 checks. The macOS configuration is independent. Jobs run in disposable Docker
 workspaces with one CPU, 1100 MB memory, one V test worker, and a 60-minute
 timeout. Clang bootstrapping fits this host's memory limit; the V test jobs use bundled TCC.
+The host has a persistent 2 GB swap file at `/var/swap/gitly-ci.swap` for bootstrap
+peaks, while Docker retains its RAM cap and bounded swap allowance.
 
 The private `gitly_ci/` subproject is a separate Git repository, ignored by the
 main Gitly repository. Its `linux/README.md` contains installation, compilation,
@@ -42,7 +44,7 @@ wrapper shipped with this deployment to honor `CI_HOST`.
 
 Deployment receipts (2026-11-08):
 
-- Private CI source commits: `65a8c92`, `b3c19f8`, and `622ddd1`.
+- Private CI source revision: `335c5d8`.
 - The final non-root container smoke pipelines passed, including execution from
   container `/tmp`.
 - GitHub push run: [42449680658](https://github.com/vlang/v/actions/runs/42449680658).
