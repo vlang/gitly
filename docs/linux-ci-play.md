@@ -44,18 +44,25 @@ wrapper shipped with this deployment to honor `CI_HOST`.
 
 Deployment receipts (2026-11-08):
 
-- Private CI source revision: `335c5d8`.
+- Private CI source revision: `fcc107f`.
 - The final non-root container smoke pipelines passed, including execution from
-  container `/tmp`.
+  container `/tmp` and `$HOME/.cache/v/tools`.
 - GitHub push run: [42449680658](https://github.com/vlang/v/actions/runs/42449680658).
 - The initial attempt exposed container bootstrap limits; attempt 2 uses the
   corrected executable temporary mount. Attempt 3 uses Clang for bootstrapping
   because Debian TCC lacks a type macro used by the current portable snapshot.
+- Run 10 built V, then exposed `noexec` on `/home/ci` when starting cached
+  `vdoctor`. The home tmpfs now allows execution, while keeping its size bound,
+  `nosuid`, `nodev`, and per-container lifetime. Smoke run 12 verifies this path.
+- Attempt 4 (Gitly CI run 13) rebuilt commit `88e0450`, passed the real `V doctor`
+  step, and advanced to V self-compilation with the corrected home mount.
+- The GitHub bridge streams log files directly, preserving trailing newlines
+  between polls. Regression tests cover byte offsets and error cancellation.
 
 Executable SHA-256:
 
 ```text
-1c50ce7fec011c2c97d36339a7af14a2c582cff2602caab78ce26c2e4cf9b0d4
+cfd7124a6a950ed04b9cf30b7543f2cc9c56a63e4368e8b775573216619317e6
 ```
 
 Allowed Docker image ID:
