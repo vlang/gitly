@@ -5,6 +5,23 @@ uses the dedicated `play-gitly-ci-linux` runner with label `gitly-ci-play`, send
 a signed request to the local CI API, and streams the pipeline logs into Actions.
 The workflow also supports manual dispatch on master and queues every commit.
 
+The GitHub listener and workers run inside a dedicated Isolate sandbox as UID/GID
+61000 (`gitly-runner`), with separate PID and mount namespaces, zero capabilities,
+no supplementary groups, and no-new-privileges. Only checkout, diagnostic, home,
+and temporary state is writable. Agent binaries and the bridge are read-only;
+the Docker socket, CI service files, and playground files are not exposed.
+Networking is shared for GitHub HTTPS and the authenticated loopback CI API.
+The trusted CI control plane launches pipeline steps in restricted Docker jobs.
+
+The CI-specific Isolate binary `/opt/gitly-ci/isolate-runner` uses configuration
+`/etc/gitly-runner-isolate.conf`, box root `/var/local/lib/gitly-runner-isolate`,
+and locks under `/run/gitly-runner-isolate`. These are separate from the
+playground's Isolate installation and its 60000..60999 UID/GID range.
+The dispatcher process tree has systemd limits of 384 MB RAM, 50% of one CPU,
+and 256 tasks. Agent updates require trusted root maintenance because the
+installation is read-only inside the sandbox. The sandbox installer refreshes
+the bridge copy exposed to workflows under `/opt/gitly-ci/runner-public/`.
+
 - Workflow: [Linux CI on GitHub](https://github.com/vlang/v/actions/workflows/linux_gitly_ci.yml).
 - Integration commit: `88e0450ea73334636e4ce6732730d6ccfdc85db2` in `vlang/v`.
 - Service: `gitly-ci.service`, running as the `gitly-ci` account.
@@ -44,7 +61,7 @@ wrapper shipped with this deployment to honor `CI_HOST`.
 
 Deployment receipts (2026-11-08):
 
-- Private CI source revision: `fcc107f`.
+- Private CI source revision: `dbe9ac6`.
 - The final non-root container smoke pipelines passed, including execution from
   container `/tmp` and `$HOME/.cache/v/tools`.
 - GitHub push run: [42449680658](https://github.com/vlang/v/actions/runs/42449680658).
@@ -58,6 +75,16 @@ Deployment receipts (2026-11-08):
   step, and advanced to V self-compilation with the corrected home mount.
 - The GitHub bridge streams log files directly, preserving trailing newlines
   between polls. Regression tests cover byte offsets and error cancellation.
+- The dedicated Isolate supervisor uses source commit
+  `a918ac007fdfbfddc9a045d500cf72e3cd330e5b` (2.2.1), independently configured
+  from the playground. Live checks verified both `Runner.Listener` and
+  `Runner.Worker` inside the sandbox during a real GitHub job.
+- Gitly CI run 16 verifies GitHub checkout, the signed trigger, repository
+  preparation, and Docker job startup through the sandboxed dispatcher.
+- Smoke run 14 verifies the job's namespaces, absent host secrets/socket,
+  zero capabilities, seccomp, read-only root, and CPU/RAM/process limits.
+- The control plane trusts only the registered V checkout and its `.git` alias
+  as exact Git `safe.directory` paths for the separate dispatcher UID.
 
 Executable SHA-256:
 
@@ -71,6 +98,12 @@ Allowed Docker image ID:
 sha256:89495dabd88bce5efc8794213d65383003c1fe154325e0bdc733a5a4eebb1d66
 ```
 
+Dedicated Isolate executable SHA-256:
+
+```text
+68233a28c11514dce3dfbaddf148ecb43d28833894d3ee06214bd164dad49e98
+```
+
 Useful checks:
 
 ```sh
@@ -78,4 +111,5 @@ ssh play 'systemctl status gitly-ci actions.runner.vlang-v.play-gitly-ci-linux'
 ssh play 'journalctl -u gitly-ci -n 50 --no-pager'
 ssh play 'ss -lntp | sed -n "/8081/p"'
 gh run list --repo vlang/v --workflow linux_gitly_ci.yml
+ssh play 'python3 /opt/gitly-ci/linux/verify_runner_sandbox.py'
 ```
