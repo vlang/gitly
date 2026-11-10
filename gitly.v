@@ -94,8 +94,8 @@ fn new_app() !&App {
 
 	mut app := &App{
 		// db: sqlite.connect('gitly.sqlite') or { panic(err) }
-		db: connect_db(conf)!
-		config: conf
+		db:         connect_db(conf)!
+		config:     conf
 		started_at: time.now().unix()
 	}
 
@@ -486,6 +486,9 @@ fn (mut app App) create_tables() ! {
 	}!
 	sql app.db {
 		create table Comment
+	}!
+	sql app.db {
+		create table CommentReaction
 	}!
 	sql app.db {
 		create table Branch
@@ -918,7 +921,7 @@ fn (mut app App) add_missing_column(table_name string, column_name string, colum
 fn (mut ctx Context) json_success[T](result T) veb.Result {
 	response := api.ApiSuccessResponse[T]{
 		success: true
-		result: result
+		result:  result
 	}
 
 	return ctx.json(response)
