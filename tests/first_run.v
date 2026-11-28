@@ -20,6 +20,7 @@ fn main() {
 	}
 
 	test_index_page()
+	test_register_page()
 
 	ilog('Register the first user `${test_username}`')
 	mut register_headers, token := register_user(test_username, '1234zxcv', 'bob@example.com') or {
@@ -201,17 +202,29 @@ fn prepare_url(path string) string {
 
 fn test_index_page() {
 	ilog("Ensure gitly's main page is up")
-	index_page_result := http.get(prepare_url('')) or { exit_with_message(err.str()) }
-	assert index_page_result.body.contains('<html>')
-	assert index_page_result.body.contains('</html>')
+	index_page_result := http.fetch(url: prepare_url(''), allow_redirect: false) or {
+		exit_with_message(err.str())
+	}
+	assert index_page_result.status_code == 302
+	assert index_page_result.header.get(.location) or { '' } == '/register'
+}
+
+fn test_register_page() {
+	ilog('Ensure /register serves the initial administrator registration form')
+	register_page := http.get(prepare_url('register')) or { exit_with_message(err.str()) }
+	assert register_page.status_code == 200
+	assert register_page.body.contains("<form id='register-form' method='post' action='/register'>")
+	assert register_page.body.contains('<html>')
+	assert register_page.body.contains('</html>')
 
 	ilog('Ensure there is a welcome and register message')
-	assert index_page_result.body.contains("Welcome to Gitly! Looks like you've just set it up, you'll need to register")
+	assert register_page.body.contains('Register an admin account')
+	assert register_page.body.contains("Welcome to Gitly! Looks like you've just set it up, you'll need to register")
 	ilog('Ensure there is a Register button')
-	assert index_page_result.body.contains("<input type='submit' value='Register'>")
+	assert register_page.body.contains("<input type='submit' value='Register'>")
 
 	// Make sure no one's logged in
-	assert index_page_result.body.contains("<a href='/login' class='login-button'>Log in</a>")
+	assert register_page.body.contains("<a href='/login' class='login-button'>Log in</a>")
 }
 
 // returns headers and token
