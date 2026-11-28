@@ -7,6 +7,7 @@ import crypto.rand as crypto_rand
 import encoding.hex
 import validation
 import api
+import net.http
 
 fn (mut app App) new_oauth_state(mut ctx Context) !string {
 	state := hex.encode(crypto_rand.bytes(32)!)
@@ -401,70 +402,51 @@ pub fn (mut app App) handle_upload_avatar(mut ctx Context) veb.Result {
 		return ctx.not_found()
 	}
 
-	if 'file' !in ctx.files || ctx.files['file'].len == 0 {
-		ctx.res.set_status(.bad_request)
+	file := uploaded_image(ctx.files['file']) or {
+		ctx.res.set_status(http.status_from_int(err.code()))
 		return ctx.json(api.ApiErrorResponse{
-			message: 'No avatar file was provided'
+			message: err.msg()
 		})
 	}
-	avatar := ctx.files['file'].first()
-	file_content_type := avatar.content_type
-	file_content := avatar.data
-
-	file_extension := extract_file_extension_from_mime_type(file_content_type) or {
-		ctx.res.set_status(.bad_request)
-		response := api.ApiErrorResponse{
-			message: err.str()
-		}
-
-		return ctx.json(response)
-	}
-
-	is_content_size_valid := validate_avatar_file_size(file_content)
-
-	if !is_content_size_valid {
-		ctx.res.set_status(.request_entity_too_large)
-		response := api.ApiErrorResponse{
-			message: 'This file is too large to be uploaded'
-		}
-
-		return ctx.json(response)
-	}
-	if !validate_avatar_content(file_content_type, file_content) {
-		ctx.res.set_status(.bad_request)
-		return ctx.json(api.ApiErrorResponse{
-			message: 'The uploaded file does not match its image type'
-		})
-	}
-
-	username := ctx.user.username
-	avatar_filename := '${username}.${file_extension}'
-
-	if !app.write_user_avatar(avatar_filename, file_content) {
+	app.save_profile_picture(ctx.user, file) or {
+		app.warn('Could not save profile picture for user ${ctx.user.id}: ${err}')
 		ctx.res.set_status(.internal_server_error)
 		return ctx.json(api.ApiErrorResponse{
-			message: 'There was an error while saving the avatar'
+			message: 'Could not save the profile picture'
 		})
 	}
-	app.update_user_avatar(ctx.user.id, avatar_filename) or {
-		ctx.res.set_status(.internal_server_error)
-		response := api.ApiErrorResponse{
-			message: 'There was an error while updating the avatar'
-		}
-
-		return ctx.json(response)
-	}
-
-	avatar_file_path := app.build_avatar_file_path(avatar_filename)
-	avatar_file_url := app.build_avatar_file_url(avatar_filename)
-
-	app.serve_static(avatar_file_url, avatar_file_path) or {
-		app.info('failed to register avatar static path: ${err}')
-	}
-
-	response := api.ApiResponse{
+	return ctx.json(api.ApiResponse{
 		success: true
+	})
+}
+
+@['/:username/settings/avatar'; post]
+pub fn (mut app App) update_profile_picture(mut ctx Context, username string) veb.Result {
+	if !ctx.logged_in || username != ctx.user.username {
+		return ctx.not_found()
 	}
 
-	return ctx.json(response)
+	if ctx.form['action'] == 'remove' {
+		if is_local_profile_picture(ctx.user.avatar) {
+			app.set_profile_picture(ctx.user, default_avatar_name) or {
+				app.warn('Could not remove profile picture for user ${ctx.user.id}: ${err}')
+				ctx.res.set_status(.internal_server_error)
+				ctx.error('Could not remove the profile picture')
+				return app.user_settings(mut ctx, username)
+			}
+		}
+	} else {
+		file := uploaded_image(ctx.files['file']) or {
+			ctx.res.set_status(http.status_from_int(err.code()))
+			ctx.error(err.msg())
+			return app.user_settings(mut ctx, username)
+		}
+		app.save_profile_picture(ctx.user, file) or {
+			app.warn('Could not save profile picture for user ${ctx.user.id}: ${err}')
+			ctx.res.set_status(.internal_server_error)
+			ctx.error('Could not save the profile picture')
+			return app.user_settings(mut ctx, username)
+		}
+	}
+	return ctx.redirect('/${username}/settings#profile-picture', typ: .see_other)
 }

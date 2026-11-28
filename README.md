@@ -52,6 +52,8 @@ v -d sqlite -o gitly .
 
 The SQLite database defaults to `gitly.sqlite`; change it with `sqlite.path` in `config.json` or `GITLY_SQLITE_PATH`. Repository, archive, and avatar storage can be overridden with `GITLY_REPO_STORAGE_PATH`, `GITLY_ARCHIVE_PATH`, and `GITLY_AVATARS_PATH`. PostgreSQL accepts the `pg` configuration block, `GITLY_DB_*` variables, the usual `PG*` variables, or `DATABASE_URL`.
 
+Upload a profile picture in **User settings → Public profile**, or a repository logo in **Repository → Settings**. Both accept PNG, JPEG, or WebP images up to 1 MB and are stored on the Gitly server under `GITLY_AVATARS_PATH`. Repository logos follow the repository's visibility and access permissions.
+
 System libraries:
 
 - SQLite: `libsqlite3-dev` on Ubuntu/Debian
@@ -69,7 +71,7 @@ Review `config.json` before deployment:
 - Gitly derives the CI status callback from `hostname` and `cookie_secure`. If the CI service cannot reach that URL, set `ci_callback_url` (or `GITLY_CI_CALLBACK_URL`) to the complete externally reachable callback endpoint, for example `https://git.example.com/api/v1/ci/status`.
 - Set `GITLY_STORAGE_SECRET` to a long random value before saving credentialed repository mirrors. Mirror passwords, access tokens, and SSH private keys fail closed when encryption is not configured.
 - Binary artifacts default to a content-addressed store under the repository root. Set `GITLY_OBJECT_STORAGE_PATH` for a separate local volume, or `GITLY_OBJECT_STORAGE_URL` and `GITLY_OBJECT_STORAGE_TOKEN` for the authenticated HTTP adapter. Configure `GITLY_MAX_PACKAGE_SIZE_BYTES` and an explicit `GITLY_DEPENDENCY_PROXY_ALLOWED_HOSTS` allowlist for registry traffic.
-- Give each web/worker process a stable `GITLY_INSTANCE_ID` when operating multiple instances. All instances must share the database, repository volume, object store, storage secret, and HTTPS/session configuration.
+- Give each web/worker process a stable `GITLY_INSTANCE_ID` when operating multiple instances. All instances must share the database, repository and avatar volumes, object store, storage secret, and HTTPS/session configuration.
 - Keep the CI service and database on trusted networks and terminate HTTPS at Gitly or a reverse proxy.
 - Treat CI jobs as untrusted code. Run the separate `gitly_ci` service on an isolated runner host/VM (or an equivalent container sandbox) with a minimal allowlisted environment and no access to Gitly's database credentials, storage secret, repository storage, or host filesystem beyond its disposable workspace. Do not co-locate the current shell runner with the Gitly service in production.
 

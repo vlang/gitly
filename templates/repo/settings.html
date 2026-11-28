@@ -42,6 +42,27 @@
 				</form>
 			</section>
 
+			<section class="settings-section" id="repo-logo">
+				<h2 class="settings-section__title">Repository logo</h2>
+				<p class="settings-section__desc" id="repo-logo-help">PNG, JPEG, or WebP, up to 1 MB.</p>
+				<div class="image-settings">
+					@if repo.logo != ''
+						<img class="image-settings__preview" src="/@repo.user_name/@repo.name/-/logo" alt="Current repository logo" width="72" height="72">
+					@end
+					<div>
+						<form class="settings-form" action="/@repo.user_name/@repo.name/settings/logo" method="post" enctype="multipart/form-data">
+							<input type="file" name="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose a repository logo" aria-describedby="repo-logo-help" required>
+							<button class="settings-form__submit" type="submit">Upload logo</button>
+						</form>
+						@if repo.logo != ''
+							<form class="settings-form" action="/@repo.user_name/@repo.name/settings/logo" method="post">
+								<button class="settings-form__submit" type="submit" name="action" value="remove">Remove logo</button>
+							</form>
+						@end
+					</div>
+				</div>
+			</section>
+
 			<section class="settings-section">
 				<h2 class="settings-section__title">%features_section_title</h2>
 				<p class="settings-section__desc">%features_section_desc</p>

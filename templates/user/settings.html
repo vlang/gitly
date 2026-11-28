@@ -36,6 +36,25 @@
 					<input type="submit" value="Save settings">
 				</div>
 			</form>
+
+			<section class="settings-section" id="profile-picture">
+				<h2 class="settings-section__title">Profile picture</h2>
+				<p class="settings-section__desc" id="profile-picture-help">PNG, JPEG, or WebP, up to 1 MB.</p>
+				<div class="image-settings">
+					<img class="image-settings__preview image-settings__preview--round" src="@{app.prepare_user_avatar_url(ctx.user.avatar)}" alt="Current profile picture" width="72" height="72">
+					<div>
+						<form class="settings-form" action="/@ctx.user.username/settings/avatar" method="post" enctype="multipart/form-data">
+							<input type="file" name="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose a profile picture" aria-describedby="profile-picture-help" required>
+							<button class="settings-form__submit" type="submit">Upload picture</button>
+						</form>
+						@if is_local_profile_picture(ctx.user.avatar)
+							<form class="settings-form" action="/@ctx.user.username/settings/avatar" method="post">
+								<button class="settings-form__submit" type="submit" name="action" value="remove">Remove picture</button>
+							</form>
+						@end
+					</div>
+				</div>
+			</section>
 		</div>
 
 		@js '/js/block-form.js'

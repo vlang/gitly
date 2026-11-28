@@ -44,6 +44,7 @@ fn main() {
 	assert get_repo_commit_count(token, test_username, 'test1', default_branch) == 0
 	assert get_repo_issue_count(token, test_username, 'test1') == 0
 	assert get_repo_branch_count(token, test_username, 'test1') == 0
+	test_image_settings(token, test_username, 'test1')!
 	if !external_fixture_available() {
 		ilog('Public clone fixture is unavailable in this network; local first-run checks passed.')
 		return
@@ -97,6 +98,8 @@ fn before() !&os.Process {
 	os.setenv('GITLY_REPO_STORAGE_PATH', os.join_path(test_root, 'repos'), true)
 	os.setenv('GITLY_ARCHIVE_PATH', os.join_path(test_root, 'archives'), true)
 	os.setenv('GITLY_AVATARS_PATH', os.join_path(test_root, 'avatars'), true)
+	os.mkdir_all(os.join_path(test_root, 'avatars'))!
+	os.cp('static/assets/default_avatar.png', os.join_path(test_root, 'avatars', 'legacy.png'))!
 	os.setenv('GITLY_PORT', first_run_port().str(), true)
 	// Some CI/network sandboxes resolve public hosts through an internal proxy.
 	// Explicitly trust the one fixture host while keeping the production default
@@ -278,6 +281,94 @@ fn test_user_page(username string) {
 	user_page_result := http.get(prepare_url(username)) or { exit_with_message(err.str()) }
 
 	assert user_page_result.body.contains('<h3>${username}</h3>')
+}
+
+fn image_settings_request(method http.Method, path string, token string, body string, content_type string) !http.Response {
+	return http.fetch(
+		method:         method
+		url:            prepare_url(path)
+		cookies:        {
+			'token': token
+		}
+		header:         http.new_header(key: .content_type, value: content_type)
+		data:           body
+		allow_redirect: false
+	)
+}
+
+fn upload_settings_image(path string, token string, image string) !http.Response {
+	boundary := 'gitly-image-test-boundary'
+	body := '--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="test.png"\r\nContent-Type: image/png\r\n\r\n${image}\r\n--${boundary}--\r\n'
+	return image_settings_request(.post, path, token, body, 'multipart/form-data; boundary=${boundary}')
+}
+
+fn test_image_settings(token string, username string, repo_name string) ! {
+	ilog('Test self-hosted profile pictures and repository logos')
+	form_type := 'application/x-www-form-urlencoded'
+	image := os.read_file('static/assets/default_avatar.png')!
+	legacy := http.get(prepare_url('avatars/legacy.png'))!
+	assert legacy.status_code == 200
+	assert legacy.body == image
+
+	profile_settings := '${username}/settings'
+	profile_upload := '${profile_settings}/avatar'
+	profile := image_settings_request(.get, profile_settings, token, '', form_type)!
+	assert profile.body.contains('Upload picture')
+	assert upload_settings_image(profile_upload, '', image)!.status_code == 404
+	bad_profile := upload_settings_image(profile_upload, token, 'invalid image')!
+	assert bad_profile.status_code == 400
+	assert bad_profile.body.contains('does not match its image type')
+	assert upload_settings_image(profile_upload, token, image)!.status_code == 303
+	page := http.get(prepare_url(username))!
+	avatar := page.body.find_between('src="/avatars/-/', '"')
+	assert avatar != ''
+	avatar_path := 'avatars/-/${avatar}'
+	picture := http.get(prepare_url(avatar_path))!
+	assert picture.status_code == 200
+	assert (picture.header.get(.content_type) or { '' }) == 'image/png'
+	assert picture.body == image
+
+	// The existing JSON API uses the same storage and replaces the active image.
+	api_result := upload_settings_image('api/v1/users/avatar', token, image)!
+	assert api_result.status_code == 200
+	assert api_result.body.contains('"success":true')
+	assert http.get(prepare_url(avatar_path))!.status_code == 404
+	updated_profile := http.get(prepare_url(username))!
+	new_avatar := updated_profile.body.find_between('src="/avatars/-/', '"')
+	assert new_avatar != '' && new_avatar != avatar
+	assert image_settings_request(.post, profile_upload, token, 'action=remove', form_type)!.status_code == 303
+	assert http.get(prepare_url('avatars/-/${new_avatar}'))!.status_code == 404
+	assert http.get(prepare_url(username))!.body.contains('src="/assets/default_avatar.png"')
+
+	repo := '${username}/${repo_name}'
+	repo_settings := '${repo}/settings'
+	logo_upload := '${repo_settings}/logo'
+	logo_path := '${repo}/-/logo'
+	settings := image_settings_request(.get, repo_settings, token, '', form_type)!
+	assert settings.body.contains('Upload logo')
+	assert upload_settings_image(logo_upload, '', image)!.status_code == 404
+	_, other_token := register_user('logo-reader', '1234zxcv', 'logo-reader@example.com')!
+	assert other_token != ''
+	assert upload_settings_image(logo_upload, other_token, image)!.status_code == 404
+	assert upload_settings_image(profile_upload, other_token, image)!.status_code == 404
+	assert upload_settings_image(logo_upload, token, image)!.status_code == 303
+	assert http.get(prepare_url(repo))!.body.contains('src="/${logo_path}"')
+	logo := http.get(prepare_url(logo_path))!
+	assert logo.status_code == 200
+	assert (logo.header.get(.content_type) or { '' }) == 'image/png'
+	assert (logo.header.get(.cache_control) or { '' }) == 'no-store'
+	assert logo.body == image
+	assert upload_settings_image(logo_upload, token, 'x'.repeat(1024 * 1024 + 1))!.status_code == 413
+	assert http.get(prepare_url(logo_path))!.body == image
+
+	visibility := image_settings_request(.post, repo_settings, token,
+		'repo_visibility=private&primary_branch=main&description=test', form_type)!
+	assert visibility.status_code == 302
+	assert http.get(prepare_url(logo_path))!.status_code == 404
+	assert image_settings_request(.get, logo_path, other_token, '', form_type)!.status_code == 404
+	assert image_settings_request(.get, logo_path, token, '', form_type)!.body == image
+	assert image_settings_request(.post, logo_upload, token, 'action=remove', form_type)!.status_code == 303
+	assert image_settings_request(.get, logo_path, token, '', form_type)!.status_code == 404
 }
 
 fn test_repo_page(username string, repo_name string) {

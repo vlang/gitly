@@ -587,11 +587,11 @@ fn (mut app App) update_github_identity_metadata(user_id int, github_username st
 	}
 	id := user_id
 	if avatar_url.starts_with('https://avatars.githubusercontent.com/') {
-		avatar := avatar_url
-		sql app.db {
-			update User set github_username = login, avatar = avatar where id == id
-			&& is_github == true
-		}!
+		// Refresh provider pictures without replacing a user's upload.
+		db_exec_param_values(mut app.db, 'update ${sql_table('User')} set github_username = ${db_parameter_marker(0)}, avatar = case
+			when coalesce(avatar, \'\') in (\'\', ${db_parameter_marker(1)}) or avatar like \'https://avatars.githubusercontent.com/%\' then ${db_parameter_marker(2)}
+			else avatar end where id = ${db_parameter_marker(3)} and is_github is true',
+			[login, default_avatar_name, avatar_url, id.str()])!
 	} else {
 		sql app.db {
 			update User set github_username = login where id == id && is_github == true
@@ -644,7 +644,8 @@ fn finish_github_registration_tx(mut tx orm.Tx, user_id int, identity GitHubOAut
 	provider_id := identity.id
 	provider_login := identity.username
 	zero_id := i64(0)
-	if identity.avatar.starts_with('https://avatars.githubusercontent.com/') {
+	if identity.avatar.starts_with('https://avatars.githubusercontent.com/')
+		&& !is_local_profile_picture(current.avatar) {
 		provider_avatar := identity.avatar
 		sql tx {
 			update User set github_id = provider_id, github_username = provider_login, avatar = provider_avatar,

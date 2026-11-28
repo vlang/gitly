@@ -27,6 +27,7 @@ struct Repo {
 mut:
 	clone_url               string @[skip]
 	primary_branch          string
+	logo                    string
 	webhook_secret          string
 	tags_count              int
 	nr_open_issues          int @[sql: 'open_issues_count']
@@ -667,7 +668,7 @@ fn (mut app App) delete_repository(id int, path string, name string) ! {
 		delete from DeployKeyProtectedBranchGrant where repo_id == repo_id
 	}!
 	sql tx {
-		update Repo set is_deleted = true where id == repo_id
+		update Repo set is_deleted = true, logo = '' where id == repo_id
 	}!
 	tombstoned := sql tx {
 		select count from Repo where id == repo_id && is_deleted == true
@@ -688,6 +689,7 @@ fn (mut app App) delete_repository(id int, path string, name string) ! {
 		}
 	}
 	app.delete_repo_folder(locked_repo.git_dir)
+	app.remove_uploaded_image(repo_logos_dir, locked_repo.logo)
 	app.info('Removed repo folder (${repo_id}, ${locked_repo.name})')
 }
 

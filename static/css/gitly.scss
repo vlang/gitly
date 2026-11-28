@@ -1208,6 +1208,31 @@ form {
 	gap: 10px;
 }
 
+.image-settings {
+	display: flex;
+	align-items: flex-start;
+	flex-wrap: wrap;
+	gap: 16px;
+
+	form + form {
+		margin-top: 8px;
+	}
+
+	input[type="file"] {
+		max-width: 100%;
+	}
+}
+
+.image-settings__preview {
+	flex-shrink: 0;
+	object-fit: contain;
+}
+
+.image-settings__preview--round {
+	border-radius: 50%;
+	object-fit: cover;
+}
+
 .general-settings-form {
 	flex-direction: column;
 	align-items: stretch;

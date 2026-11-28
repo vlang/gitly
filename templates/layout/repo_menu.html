@@ -1,4 +1,7 @@
 <div class="repo-title-bar">
+	@if repo.logo != ''
+		<img class="repo-title-logo" src="/@repo.user_name/@repo.name/-/logo" alt="" width="32" height="32">
+	@end
 	@if repo.user_name != ''
 		<a class="repo-author" href='/@repo.user_name'>@repo.user_name</a>
 		<p class="slash">/</p>

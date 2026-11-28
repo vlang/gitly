@@ -301,12 +301,6 @@ fn (mut app App) create_user_dir(username string) {
 	}
 }
 
-pub fn (mut app App) update_user_avatar(user_id int, filename_or_url string) ! {
-	sql app.db {
-		update User set avatar = filename_or_url where id == user_id
-	}!
-}
-
 pub fn (mut app App) add_user(user User) ! {
 	sql app.db {
 		insert user into User

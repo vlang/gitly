@@ -135,7 +135,7 @@ fn new_app() !&App {
 
 	app.handle_static('static', true)!
 	app.serve_static('/favicon.ico', 'static/assets/favicon.svg')!
-	app.mount_static_folder_at(app.config.avatars_path, '/avatars')!
+	app.register_legacy_avatars()!
 
 	app.load_settings()
 
@@ -737,6 +737,7 @@ fn (mut app App) migrate_tables() ! {
 	app.add_missing_column('Repo', 'disable_milestones', db_bool_column_type())!
 	app.add_missing_column('Repo', 'disable_wiki', db_bool_column_type())!
 	app.add_missing_column('Repo', 'is_pinned', db_bool_column_type())!
+	app.add_missing_column('Repo', 'logo', "TEXT NOT NULL DEFAULT ''")!
 	app.add_missing_column('Repo', 'created_at', 'INTEGER NOT NULL DEFAULT 0')!
 	app.add_missing_column('Repo', 'required_approvals', 'INTEGER NOT NULL DEFAULT 0')!
 	app.add_missing_column('Repo', 'require_signed_commits', db_bool_column_type())!

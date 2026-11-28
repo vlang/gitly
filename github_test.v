@@ -111,6 +111,12 @@ fn test_local_registration_is_not_implicitly_linked_to_github_and_shadows_upgrad
 		assert renamed_resolution.user.username == 'octocat'
 		assert renamed_resolution.user.github_username == 'collision'
 		assert (app.get_user_by_username('collision') or { panic('local collision missing') }).id == local_collision.id
+		assert renamed_resolution.user.avatar == 'https://avatars.githubusercontent.com/u/10001?v=4'
+		app.set_profile_picture(renamed_resolution.user, 'octocat.png')!
+		app.update_github_identity_metadata(shadow_id, 'OctoCat', 'https://avatars.githubusercontent.com/u/10001?v=5')!
+		with_picture := app.get_user_by_id(shadow_id) or { panic('GitHub user missing') }
+		assert with_picture.github_username == 'octocat'
+		assert with_picture.avatar == 'octocat.png'
 
 		// A new GitHub owner of the old login can never authenticate as the old
 		// local user after the provider login is reassigned.
