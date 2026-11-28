@@ -19,9 +19,11 @@
 		</div>
 	@end
 
-	<div class="new">
-		<a href="/pricing">%header_pricing</a>
-	</div>
+	@if ctx.show_pricing
+		<div class="new">
+			<a href="/pricing">%header_pricing</a>
+		</div>
+	@end
 
 	<div class="user" tabindex="0">
 		@if ctx.logged_in

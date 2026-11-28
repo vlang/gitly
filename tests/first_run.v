@@ -34,6 +34,7 @@ fn main() {
 	has_token := token != ''
 	assert has_token
 
+	test_pricing_visibility()
 	test_user_page(test_username)
 	test_login_with_token(test_username, token)
 	test_static_served()
@@ -225,6 +226,29 @@ fn test_register_page() {
 
 	// Make sure no one's logged in
 	assert register_page.body.contains("<a href='/login' class='login-button'>Log in</a>")
+}
+
+fn test_pricing_visibility() {
+	ilog('Check pricing on gitly.org and a self-hosted domain')
+	for host in ['gitly.org', 'gitly.example'] {
+		show_pricing := host == 'gitly.org'
+		header := http.new_header(key: .host, value: host)
+		home := http.fetch(url: prepare_url(''), header: header, allow_redirect: false) or {
+			exit_with_message(err.str())
+		}
+		assert home.status_code == 200
+		assert home.body.contains('href="/pricing"') == show_pricing
+		assert home.body.contains('$5/user/month') == show_pricing
+
+		for path in ['pricing', 'prcing'] {
+			pricing := http.fetch(url: prepare_url(path), header: header, allow_redirect: false) or {
+				exit_with_message(err.str())
+			}
+			expected_status := if show_pricing { 200 } else { 404 }
+			assert pricing.status_code == expected_status
+			assert pricing.body.contains('class="content pricing-page"') == show_pricing
+		}
+	}
 }
 
 // returns headers and token
