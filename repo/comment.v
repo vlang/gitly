@@ -29,6 +29,9 @@ pub fn (mut app App) handle_add_comment(mut ctx Context, username string, repo_n
 		return ctx.not_found()
 	}
 	issue := app.find_issue_by_id(issue_id.int()) or { return ctx.not_found() }
+	if !app.can_read_issue(ctx, repo, issue) {
+		return ctx.not_found()
+	}
 	if issue.repo_id != repo.id || issue.is_pr {
 		return ctx.not_found()
 	}
