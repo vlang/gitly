@@ -1,0 +1,141 @@
+.repo-markdown {
+	color: #1f2328;
+	font-size: 16px;
+	line-height: 1.5;
+	overflow-wrap: break-word;
+
+	* {
+		line-height: inherit;
+	}
+
+	a {
+		color: #0969da;
+		font-size: inherit;
+
+		&:hover {
+			text-decoration: underline;
+		}
+	}
+
+	p, blockquote, ul, ol, dl, table, pre, details {
+		margin: 0 0 16px;
+	}
+
+	h1, h2, h3, h4, h5, h6 {
+		position: relative;
+		margin: 24px 0 16px;
+		padding: 0;
+		font-weight: 600;
+		line-height: 1.25;
+	}
+
+	h1, h2 {
+		padding-bottom: 0.3em;
+		border-bottom: 1px solid #d1d9e0;
+	}
+
+	h1 { font-size: 2em; }
+	h2 { font-size: 1.5em; }
+	h3 { font-size: 1.25em; }
+	h4 { font-size: 1em; }
+	h5 { font-size: 0.875em; }
+	h6 { font-size: 0.85em; color: #59636e; }
+
+	.repo-markdown-heading-link {
+		position: absolute;
+		right: 100%;
+		padding-right: 0.25em;
+		color: #59636e;
+		font-size: 0.8em;
+		opacity: 0;
+
+		&::before { content: "#"; }
+	}
+
+	:hover > .repo-markdown-heading-link,
+	.repo-markdown-heading-link:focus {
+		opacity: 1;
+	}
+
+	ul, ol {
+		padding-left: 2em;
+
+		ul, ol { margin-bottom: 0; }
+	}
+
+	li + li {
+		margin-top: 0.25em;
+	}
+
+	.task-list-item {
+		list-style: none;
+
+		input { margin: 0 0.4em 0.25em -1.4em; vertical-align: middle; }
+	}
+
+	blockquote {
+		padding: 0 1em;
+		color: #59636e;
+		border-left: 0.25em solid #d1d9e0;
+
+		> :last-child { margin-bottom: 0; }
+	}
+
+	hr {
+		height: 0.25em;
+		margin: 24px 0;
+		border: 0;
+		background: #d1d9e0;
+	}
+
+	code, code * {
+		font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+	}
+
+	code {
+		padding: 0.2em 0.4em;
+		border-radius: 6px;
+		background: rgba(129, 139, 152, 0.14);
+		font-size: 85%;
+	}
+
+	pre {
+		padding: 16px;
+		border-radius: 6px;
+		background: #f6f8fa;
+		font-size: 85%;
+		line-height: 1.45;
+		overflow: auto;
+		overflow-wrap: normal;
+
+		code {
+			padding: 0;
+			background: transparent;
+			font-size: inherit;
+		}
+	}
+
+	img {
+		max-width: 100%;
+	}
+
+	table {
+		display: block;
+		width: max-content;
+		max-width: 100%;
+		overflow: auto;
+		border-collapse: collapse;
+	}
+
+	th, td {
+		padding: 6px 13px;
+		border: 1px solid #d1d9e0;
+	}
+
+	th { font-weight: 600; }
+
+	tr:nth-child(2n) { background: #f6f8fa; }
+
+	> :first-child { margin-top: 0; }
+	> :last-child { margin-bottom: 0; }
+}

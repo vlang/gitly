@@ -256,9 +256,13 @@
 				</div>
 
 				@if readme.len > 0
-					<div class="readme" id="readme">
-						@readme
-					</div>
+					<section class="readme" id="readme">
+						@if readme_is_markdown
+							<article class="repo-markdown">@readme</article>
+						@else
+							<pre class="readme-plain">@readme</pre>
+						@end
+					</section>
 				@end
 			@end
 

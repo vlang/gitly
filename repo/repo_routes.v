@@ -880,7 +880,8 @@ fn (mut app App) tree(mut ctx Context, username string, repo_name string, locati
 
 	// Get readme after updating repository
 	readme_file := find_readme_file(items) or { File{} }
-	readme := render_readme(repo, branch_name, path, readme_file)
+	readme_is_markdown := readme_file.name.to_lower().ends_with('.md')
+	readme := render_readme(repo, resolved, readme_file)
 	eprintln('[tree] render_readme: ${time.ticks() - tree_t}ms')
 	tree_t = time.ticks()
 
@@ -952,15 +953,21 @@ fn (mut app App) tree(mut ctx Context, username string, repo_name string, locati
 	return $veb.html()
 }
 
-fn render_readme(repo Repo, branch_name string, path string, readme_file File) veb.RawHtml {
-	if readme_file.id == 0 {
+fn render_readme(repo Repo, resolved RepoRefPath, readme_file File) veb.RawHtml {
+	if readme_file.name == '' {
 		return veb.RawHtml('')
 	}
 
-	readme_path := '${path}/${readme_file.name}'
-	readme_content := repo.read_file(branch_name, readme_path)
+	readme_path := if resolved.path == '' {
+		readme_file.name
+	} else {
+		'${resolved.path}/${readme_file.name}'
+	}
+	readme_content := repo.read_file(resolved.revision, readme_path)
+	if readme_file.name.to_lower().ends_with('.md') {
+		return veb.RawHtml(render_repo_markdown(repo, resolved, resolved.path, readme_content))
+	}
 	highlighted_readme, _, _ := highlight.highlight_text(readme_content, readme_path, false)
-
 	return veb.RawHtml(highlighted_readme)
 }
 
@@ -1080,12 +1087,16 @@ pub fn (mut app App) blob(mut ctx Context, username string, repo_name string, lo
 
 	raw_url := '/${username}/${repo_name}/raw/${branch_url}/${path_url}'
 	file := app.find_repo_file_by_path(repo.id, branch_name, path) or {
-		repo.lookup_file_via_git(branch_name, path) or { return ctx.not_found() }
+		repo.lookup_file_via_git(resolved.revision, path) or { return ctx.not_found() }
 	}
 	is_markdown := file.name.to_lower().ends_with('.md')
-	plain_text := repo.read_file(branch_name, path)
-	highlighted_source, _, _ := highlight.highlight_text(plain_text, file.name, false)
-	source := veb.RawHtml(highlighted_source)
+	plain_text := repo.read_file(resolved.revision, path)
+	source := if is_markdown {
+		veb.RawHtml(render_repo_markdown(repo, resolved, path_parts.join('/'), plain_text))
+	} else {
+		highlighted_source, _, _ := highlight.highlight_text(plain_text, file.name, false)
+		veb.RawHtml(highlighted_source)
+	}
 	loc, sloc := calculate_lines_of_code(plain_text)
 
 	return $veb.html()
@@ -1099,12 +1110,17 @@ pub fn (mut app App) handle_raw(mut ctx Context, username string, repo_name stri
 		return ctx.not_found()
 	}
 	resolved := resolve_repo_ref_path(repo, location, true) or { return ctx.not_found() }
-	branch_name := resolved.ref_name
 	path := resolved.path
 
-	file_source := git.Git.show_file_blob(repo.git_dir, branch_name, path) or {
+	file_source := git.Git.show_file_blob(repo.git_dir, resolved.revision, path) or {
 		return ctx.not_found()
 	}
 
+	if mime_type := repo_markdown_image_mime(path) {
+		if mime_type == 'image/svg+xml' {
+			ctx.set_custom_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox") or {}
+		}
+		return ctx.send_response_to_client(mime_type, file_source)
+	}
 	return ctx.ok(file_source)
 }

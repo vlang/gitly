@@ -109,3 +109,39 @@ fn test_resolve_repo_ref_path_allows_only_unborn_default_branch_root() {
 		assert false, 'unknown unborn branch must not resolve'
 	}
 }
+
+fn test_repository_markdown_keeps_relative_links_on_the_current_ref() {
+	repo_dir := os.join_path(os.temp_dir(), 'gitly_markdown_ref_${os.getpid()}')
+	create_slash_ref_repo(repo_dir, true)
+	defer {
+		os.rmdir_all(repo_dir) or {}
+	}
+	repo := Repo{
+		git_dir:   repo_dir
+		user_name: 'vlang'
+		name:      'gitly'
+	}
+	ref := resolve_repo_ref_path(repo, 'feature/api', false) or { panic('branch did not resolve') }
+	assert render_readme(repo, ref, File{ name: 'README.md' }) == '<p>hello</p>'
+	source := '# Build **and** `run` &amp; test!\n\n## Café\n\n## Café\n\n' +
+		'[root README](/README.md#build-and-run-test)\n' +
+		'[local file](main.v?x=1&y=2#L1 "Go to source")\n' +
+		'[directory](../src)\n' +
+		'![screenshot](../assets/app%20%231.png)\n' +
+		'[section](#café)\n' +
+		'[external](https://example.com/README.md)\n' +
+		'[unsafe](javascript:alert%281%29)\n' +
+		'\n`[literal](main.v)`'
+	rendered := render_repo_markdown(repo, ref, 'src', source)
+	assert rendered.contains('id="build-and-run--test"')
+	assert rendered.contains('id="café"')
+	assert rendered.contains('id="café-1"')
+	assert rendered.contains('href="/vlang/gitly/blob/feature/api/README.md#build-and-run-test"')
+	assert rendered.contains('href="/vlang/gitly/blob/feature/api/src/main.v?x=1&amp;y=2#L1" title="Go to source"')
+	assert rendered.contains('href="/vlang/gitly/tree/feature/api/src"')
+	assert rendered.contains('src="/vlang/gitly/raw/feature/api/assets/app%20%231.png"')
+	assert rendered.contains('href="#caf%C3%A9"')
+	assert rendered.contains('href="https://example.com/README.md"')
+	assert !rendered.contains('href="javascript:')
+	assert rendered.contains('<code>[literal](main.v)</code>')
+}

@@ -84,9 +84,10 @@ mut:
 	lang           Lang = .en // .ru
 }
 
-// fn C.sqlite3_config(int)
 fn new_app() !&App {
-	// C.sqlite3_config(3)
+	$if sqlite ? {
+		configure_sqlite_threading()!
+	}
 	conf := config.read_config('./config.json') or {
 		panic('Config not found or has syntax errors')
 	}

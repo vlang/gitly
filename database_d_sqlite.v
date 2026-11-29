@@ -7,6 +7,17 @@ import orm
 
 type GitlyDb = sqlite.DB
 
+fn C.sqlite3_config(flag int, ...) int
+
+fn configure_sqlite_threading() ! {
+	// veb request threads share the app's SQLite connection. Some system
+	// SQLite builds default to one thread per connection.
+	code := C.sqlite3_config(C.SQLITE_CONFIG_SERIALIZED)
+	if code != sqlite.sqlite_ok {
+		return error('could not enable serialized SQLite access (code ${code})')
+	}
+}
+
 fn connect_db(conf config.Config) !GitlyDb {
 	path := first_env(['GITLY_SQLITE_PATH', 'GITLY_DB_PATH'], conf.sqlite.path)
 	mut db := sqlite.connect(path)!

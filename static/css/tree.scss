@@ -594,8 +594,15 @@ a.repo-mode-link:hover {
 	margin-top: 24px;
 	background-color: #fff;
 
-	h1 { border-bottom: 1px solid #eaecef; padding-bottom: 0.3em; }
-	code { background-color: rgba(27,31,35,.05); padding: 0.2em 0.4em; border-radius: 3px; border: none; }
-	pre code { padding: 16px; overflow: auto; line-height: 1.45; background-color: #f6f8fa; display: block; }
-	img { max-width: 100%; box-sizing: content-box; background-color: #fff; }
+	@include mobile {
+		padding: 16px;
+	}
 }
+
+.readme-plain {
+	font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+@import 'repo_markdown.scss';

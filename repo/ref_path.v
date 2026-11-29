@@ -7,6 +7,7 @@ import git
 // route cannot safely assume that the first URL segment is the whole ref.
 struct RepoRefPath {
 	ref_name string
+	revision string
 	path     string
 }
 
@@ -92,14 +93,17 @@ fn resolve_repo_ref_path(repo Repo, location string, require_path bool) ?RepoRef
 			continue
 		}
 		if ref_name in refs {
+			name := refs[ref_name]
 			return RepoRefPath{
-				ref_name: refs[ref_name]
+				ref_name: name
+				revision: if name.starts_with('refs/tags/') { name } else { 'refs/heads/${name}' }
 				path:     path
 			}
 		}
 		if repo.contains_commit_object(ref_name) {
 			return RepoRefPath{
 				ref_name: ref_name
+				revision: ref_name
 				path:     path
 			}
 		}
@@ -112,6 +116,7 @@ fn resolve_repo_ref_path(repo Repo, location string, require_path bool) ?RepoRef
 		&& is_safe_ref(location) {
 		return RepoRefPath{
 			ref_name: location
+			revision: 'refs/heads/${location}'
 		}
 	}
 	return none
