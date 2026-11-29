@@ -84,8 +84,9 @@ fn build_stylesheet(output string) ! {
 }
 
 fn build_linux_binary(output string) ! {
-	mut args := [@VEXE, '-os', 'linux', '-arch', 'amd64', '-d', 'use_openssl', '-gc', 'none',
-		'-prealloc', '-cflags', '-O2']
+	// The server handles concurrent requests that share database and Git state.
+	mut args := [@VEXE, '-os', 'linux', '-arch', 'amd64', '-d', 'use_openssl', '-gc', 'boehm',
+		'-cflags', '-O2']
 	$if macos {
 		args << ['-cc', 'clang']
 	}
