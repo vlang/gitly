@@ -1232,8 +1232,23 @@ Primer repositorio
 user_activity_first_issue
 Primer issue
 -----
-user_activity_on
-el
+user_popular_repos
+Repositorios populares
+-----
+user_create_repo
+Crear un repositorio
+-----
+user_joined
+Se unió el
+-----
+user_heatmap_mon
+lun
+-----
+user_heatmap_wed
+mié
+-----
+user_heatmap_fri
+vie
 -----
 login_via_github
 Iniciar sesión con GitHub

@@ -166,6 +166,15 @@ fn (mut app App) get_count_user_repos(user_id int) int {
 	} or { 0 }
 }
 
+fn (mut app App) get_count_user_public_repos(user_id int) int {
+	user := app.get_user_by_id(user_id) or { return 0 }
+	username := user.username
+	return sql app.db {
+		select count from Repo where user_id == user_id && user_name == username && is_public == true
+		&& is_deleted == false
+	} or { 0 }
+}
+
 fn (mut app App) find_user_repos(user_id int) []Repo {
 	user := app.get_user_by_id(user_id) or { return [] }
 	username := user.username

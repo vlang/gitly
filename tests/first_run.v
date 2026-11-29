@@ -280,7 +280,7 @@ fn test_user_page(username string) {
 	ilog('Testing the new user /${username} page is up after registration')
 	user_page_result := http.get(prepare_url(username)) or { exit_with_message(err.str()) }
 
-	assert user_page_result.body.contains('<h3>${username}</h3>')
+	assert user_page_result.body.contains('<span class="user-profile__full-name">${username}</span>')
 }
 
 fn image_settings_request(method http.Method, path string, token string, body string, content_type string) !http.Response {

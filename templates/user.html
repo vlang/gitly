@@ -7,131 +7,193 @@
 		@include 'layout/header.html'
 
 		<div class="content">
-			<div class="profile-block-container">
-				<div class="profile-block__left">
+			<div class="user-profile">
+				<aside class="user-profile__sidebar">
 					@if is_page_owner
-						<a class="profile-avatar" href="/@user.username/settings#profile-picture" aria-label="Change profile picture">
+						<a class="user-profile__avatar" href="/@user.username/settings#profile-picture" aria-label="Change profile picture">
 							<img src="@{app.prepare_user_avatar_url(user.avatar)}" alt="">
 						</a>
 					@else
-						<div class="profile-avatar">
+						<div class="user-profile__avatar">
 							<img src="@{app.prepare_user_avatar_url(user.avatar)}" alt="Profile picture">
 						</div>
 					@end
 
-					@if user.full_name.len > 0
-						<h4>@user.full_name</h4>
-					@end
-					<h3>@user.username</h3>
+					<h1 class="user-profile__names">
+						@if user.full_name.len > 0
+							<span class="user-profile__full-name">@user.full_name</span>
+							<span class="user-profile__username">@user.username</span>
+						@else
+							<span class="user-profile__full-name">@user.username</span>
+						@end
+					</h1>
 
 					@if is_page_owner
-						<a href="/@user.username/settings">
-							<button class="edit-profile-button">%user_edit_profile</button>
-						</a>
+						<a class="user-profile__button user-profile__edit" href="/@user.username/settings">%user_edit_profile</a>
 					@end
-				</div>
 
-				<div class="profile-block__right">
-					<div class="profile-repos-header">
-						<h2>%user_pinned_repos</h2>
-						<a class="profile-repos-all" href="/@user.username/repos">%user_view_all_repos</a>
-					</div>
+					<ul class="user-profile__meta">
+						<li>
+							<a href="/@user.username/repos">
+								@include 'svgs/icon_repo.html'
+								%header_repositories
+								<span class="user-profile__counter">@repo_count</span>
+							</a>
+						</li>
+						<li>
+							<a href="/@user.username/stars">
+								@include 'svgs/icon_star.html'
+								%header_stars
+							</a>
+						</li>
+						<li>
+							@include 'svgs/icon_calendar.html'
+							%user_joined @joined_label
+						</li>
+					</ul>
+				</aside>
 
-					@if repos.len > 0
-						<div class="profile-repo-grid">
-							@for repo in repos
-								<div class="profile-repo-card">
-									<div class="profile-repo-card__header">
-										<a class="profile-repo-card__title" href="/@user.username/@repo.name">@repo.name</a>
-										@if is_page_owner
-											@if repo.is_public
-												<span class="profile-repo-card__badge">%user_repo_public</span>
-											@else
-												<span class="profile-repo-card__badge profile-repo-card__badge--private">%user_repo_private</span>
-											@end
-										@end
-									</div>
-									@if repo.description.len > 0
-										<p class="profile-repo-card__desc">@repo.description</p>
-									@end
-									<div class="profile-repo-card__footer">
-										@if repo.lang_stats.len > 0
-											<span class="profile-repo-card__lang">
-												<span class="profile-repo-card__lang-dot" style="background-color:@{repo.lang_stats[0].color}"></span>
-												@repo.lang_stats[0].name
-											</span>
-										@end
-										@if repo.nr_stars > 0
-											<span class="profile-repo-card__meta">★ @repo.nr_stars</span>
-										@end
-									</div>
-								</div>
+				<main class="user-profile__main">
+					<section class="user-profile__section">
+						<div class="user-profile__section-header">
+							@if has_pinned_repos
+								<h2>%user_pinned_repos</h2>
+							@else
+								<h2>%user_popular_repos</h2>
+							@end
+							@if repos.len > 0
+								<a href="/@user.username/repos">%user_view_all_repos</a>
 							@end
 						</div>
-					@else
-						<p class="profile-repos-empty">%user_no_repos</p>
-					@end
-				</div>
-			</div>
 
-			<div class="profile-activity-heatmap">
-				<div class="profile-activity-heatmap__header">
-					<h2>@activity_total %user_contributions_in_year</h2>
-					<span class="profile-activity-heatmap__range">@activity_start_label — @activity_end_label</span>
-				</div>
-				<div class="profile-activity-heatmap__grid" role="img" aria-label="Contribution activity">
-					@for _ in 0 .. activity_leading
-						<div class="profile-activity-heatmap__cell profile-activity-heatmap__cell--empty"></div>
-					@end
-					@for count in activity_buckets
-						<div class="profile-activity-heatmap__cell" data-level="@{activity_level(count, activity_max)}" title="@count %user_commits_label"></div>
-					@end
-				</div>
-				<div class="profile-activity-heatmap__legend">
-					<span>%user_heatmap_less</span>
-					<div class="profile-activity-heatmap__cell" data-level="0"></div>
-					<div class="profile-activity-heatmap__cell" data-level="1"></div>
-					<div class="profile-activity-heatmap__cell" data-level="2"></div>
-					<div class="profile-activity-heatmap__cell" data-level="3"></div>
-					<div class="profile-activity-heatmap__cell" data-level="4"></div>
-					<span>%user_heatmap_more</span>
-				</div>
-			</div>
+						@if repos.len > 0
+							<div class="profile-repo-grid">
+								@for repo in repos
+									<div class="profile-repo-card">
+										<div class="profile-repo-card__header">
+											<a class="profile-repo-card__title" href="/@user.username/@repo.name">
+												@include 'svgs/icon_repo.html'
+												<span>@repo.name</span>
+											</a>
+											@if is_page_owner
+												@if repo.is_public
+													<span class="profile-repo-card__badge">%user_repo_public</span>
+												@else
+													<span class="profile-repo-card__badge profile-repo-card__badge--private">%user_repo_private</span>
+												@end
+											@end
+										</div>
+										@if repo.description.len > 0
+											<p class="profile-repo-card__desc">@repo.description</p>
+										@end
+										<div class="profile-repo-card__footer">
+											@if repo.lang_stats.len > 0
+												<span class="profile-repo-card__lang">
+													<span class="profile-repo-card__lang-dot" style="background-color:@{repo.lang_stats[0].color}"></span>
+													@repo.lang_stats[0].name
+												</span>
+											@end
+											@if repo.nr_stars > 0
+												<span class="profile-repo-card__meta">
+													@include 'svgs/icon_star.html'
+													@repo.nr_stars
+												</span>
+											@end
+										</div>
+									</div>
+								@end
+							</div>
+						@else
+							<div class="user-profile__empty">
+								@include 'svgs/icon_repo.html'
+								<p>%user_no_repos</p>
+								@if is_page_owner
+									<a class="user-profile__button user-profile__button--primary" href="/new">%user_create_repo</a>
+								@end
+							</div>
+						@end
+					</section>
 
-			<div class="profile-activities">
-				<h2>%user_contribution_activity</h2>
-
-				@for activity in activities
-					@if activity.name == 'joined'
-						<div class="activity">
-							<h4>%user_activity_joined</h4>
-							<div class="activity-joined">
-								<p>%user_activity_joined</p>
-								<p>%user_activity_on @user.created_at.ddmmy()</p>
+					<section class="user-profile__section">
+						<div class="user-profile__section-header">
+							<h2>@activity_total %user_contributions_in_year</h2>
+						</div>
+						<div class="user-profile__heatmap">
+							<div class="user-profile__heatmap-scroll">
+								<div class="user-profile__heatmap-grid" role="img" aria-label="@activity_total %user_contributions_in_year">
+									<span></span>
+									<span class="user-profile__heatmap-weekday">%user_heatmap_mon</span>
+									<span></span>
+									<span class="user-profile__heatmap-weekday">%user_heatmap_wed</span>
+									<span></span>
+									<span class="user-profile__heatmap-weekday">%user_heatmap_fri</span>
+									<span></span>
+									<span></span>
+									@for week in heatmap_weeks
+										<span class="user-profile__heatmap-month">@week.month_label</span>
+										@for day in week.days
+											@if day.is_empty
+												<span class="user-profile__heatmap-cell user-profile__heatmap-cell--empty"></span>
+											@else
+												<span class="user-profile__heatmap-cell" data-level="@day.level" title="@day.label: @day.count %user_commits_label"></span>
+											@end
+										@end
+									@end
+								</div>
+							</div>
+							<div class="user-profile__heatmap-legend">
+								<span>%user_heatmap_less</span>
+								<span class="user-profile__heatmap-cell" data-level="0"></span>
+								<span class="user-profile__heatmap-cell" data-level="1"></span>
+								<span class="user-profile__heatmap-cell" data-level="2"></span>
+								<span class="user-profile__heatmap-cell" data-level="3"></span>
+								<span class="user-profile__heatmap-cell" data-level="4"></span>
+								<span>%user_heatmap_more</span>
 							</div>
 						</div>
-					@end
+					</section>
 
-					@if activity.name == 'first_repo'
-						<div class="activity">
-							<h4>%user_activity_first_repo</h4>
-							<div class="activity-first_repo">
-								<p>%user_activity_first_repo</p>
-								<p>%user_activity_on @activity.created_at.ddmmy()</p>
+					@if activities.len > 0
+						<section class="user-profile__section">
+							<div class="user-profile__section-header">
+								<h2>%user_contribution_activity</h2>
 							</div>
-						</div>
-					@end
+							<ol class="user-profile__timeline">
+								@for activity in activities
+									@if activity.name == 'joined'
+										<li class="user-profile__timeline-item">
+											<span class="user-profile__timeline-icon">
+												@include 'svgs/icon_person.html'
+											</span>
+											<span class="user-profile__timeline-title">%user_activity_joined</span>
+											<time class="user-profile__timeline-date">@{profile_date(user.created_at)}</time>
+										</li>
+									@end
 
-					@if activity.name == 'first_issue'
-						<div class="activity">
-							<h4>%user_activity_first_issue</h4>
-							<div class="activity-first_issue">
-								<p>%user_activity_first_issue</p>
-								<p>%user_activity_on @activity.created_at.ddmmy()</p>
-							</div>
-						</div>
+									@if activity.name == 'first_repo'
+										<li class="user-profile__timeline-item">
+											<span class="user-profile__timeline-icon">
+												@include 'svgs/icon_repo.html'
+											</span>
+											<span class="user-profile__timeline-title">%user_activity_first_repo</span>
+											<time class="user-profile__timeline-date">@{profile_date(activity.created_at)}</time>
+										</li>
+									@end
+
+									@if activity.name == 'first_issue'
+										<li class="user-profile__timeline-item">
+											<span class="user-profile__timeline-icon">
+												@include 'svgs/icon_issue.html'
+											</span>
+											<span class="user-profile__timeline-title">%user_activity_first_issue</span>
+											<time class="user-profile__timeline-date">@{profile_date(activity.created_at)}</time>
+										</li>
+									@end
+								@end
+							</ol>
+						</section>
 					@end
-				@end
+				</main>
 			</div>
 		</div>
 

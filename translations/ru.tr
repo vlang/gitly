@@ -1124,8 +1124,23 @@ user_activity_first_repo
 user_activity_first_issue
 Первый ишью
 -----
-user_activity_on
-от
+user_popular_repos
+Популярные репозитории
+-----
+user_create_repo
+Создать репозиторий
+-----
+user_joined
+На Gitly с
+-----
+user_heatmap_mon
+Пн
+-----
+user_heatmap_wed
+Ср
+-----
+user_heatmap_fri
+Пт
 -----
 login_via_github
 Войти через GitHub

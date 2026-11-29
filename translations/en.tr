@@ -1124,8 +1124,23 @@ First repository
 user_activity_first_issue
 First issue
 -----
-user_activity_on
-on
+user_popular_repos
+Popular repositories
+-----
+user_create_repo
+Create a repository
+-----
+user_joined
+Joined
+-----
+user_heatmap_mon
+Mon
+-----
+user_heatmap_wed
+Wed
+-----
+user_heatmap_fri
+Fri
 -----
 login_via_github
 Login via GitHub

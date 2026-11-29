@@ -649,6 +649,74 @@ pub fn (mut app App) get_user_from_cookies(ctx &Context) ?User {
 	return user
 }
 
+struct ActivityHeatmapDay {
+	count    int
+	level    int
+	label    string
+	is_empty bool
+}
+
+struct ActivityHeatmapWeek {
+	month_label string
+	days        []ActivityHeatmapDay
+}
+
+// profile_date formats a date for the profile page, e.g. "Nov 29, 2026".
+fn profile_date(t time.Time) string {
+	return t.custom_format('MMM D, YYYY')
+}
+
+// build_activity_heatmap lays daily commit counts out as week columns with
+// Monday on top. `buckets[0]` is the commit count on `oldest`, and the first
+// week is padded so every day lands on its weekday row. A column gets a month
+// label when its first day falls in a new month, unless the label would collide
+// with the next one or run past the right edge of the graph.
+fn build_activity_heatmap(buckets []int, oldest time.Time) []ActivityHeatmapWeek {
+	if buckets.len == 0 {
+		return []ActivityHeatmapWeek{}
+	}
+	mut max := 0
+	for count in buckets {
+		if count > max {
+			max = count
+		}
+	}
+	mut days := []ActivityHeatmapDay{cap: buckets.len + 6}
+	mut week_starts := []time.Time{}
+	leading := oldest.day_of_week() - 1
+	for _ in 0 .. leading {
+		days << ActivityHeatmapDay{
+			is_empty: true
+		}
+	}
+	for i, count in buckets {
+		day := oldest.add_days(i)
+		if days.len % 7 == 0 || week_starts.len == 0 {
+			week_starts << day
+		}
+		days << ActivityHeatmapDay{
+			count: count
+			level: activity_level(count, max)
+			label: profile_date(day)
+		}
+	}
+	mut weeks := []ActivityHeatmapWeek{cap: week_starts.len}
+	for w, start in week_starts {
+		month := start.month
+		starts_month := w == 0 || month != week_starts[w - 1].month
+		collides_with_next := w == 0 && week_starts.len > 2
+			&& (week_starts[1].month != month || week_starts[2].month != month)
+		is_last := w == week_starts.len - 1
+		label := if starts_month && !collides_with_next && !is_last { start.smonth() } else { '' }
+		end := if (w + 1) * 7 < days.len { (w + 1) * 7 } else { days.len }
+		weeks << ActivityHeatmapWeek{
+			month_label: label
+			days:        days[w * 7..end].clone()
+		}
+	}
+	return weeks
+}
+
 // activity_level maps a per-day commit count to a heatmap intensity level 0..4,
 // scaled by the user's busiest day across the window.
 fn activity_level(count int, max int) int {
