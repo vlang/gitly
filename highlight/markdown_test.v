@@ -73,3 +73,44 @@ fn test_markdown_highlights_shell_fences() {
 	rendered := convert_markdown_to_html('```sh\nexport MODE="dev" # local settings\n```')
 	assert rendered.contains('<b>export</b> MODE=<u>"dev"</u> <i># local settings</i>')
 }
+
+fn test_repository_markdown_renders_readme_html_and_markdown_together() {
+	source := '<div align="center" style="display:grid;place-items:center;">\n' +
+		'<p>\n    <a href="https://example.com/" target="_blank"><img width=80 src="logo.svg" alt="Project logo"></a>\n</p>\n' +
+		'<h1>Project</h1>\n\n[Docs](docs.md)\n\n</div>\n' +
+		'<div align="center">\n<!--\n[![Hidden badge](hidden.svg)](https://example.com/)\n-->\n\n' +
+		'[![Visible badge][badge]](https://example.com/)\n\n</div>\n\n' +
+		'## Features\n\nPress <kbd>Enter</kbd>\n\n[badge]: badge.svg'
+	rendered := convert_repository_markdown_to_html(source)
+	assert rendered.starts_with('<div align="center">')
+	assert rendered.contains('<a href="https://example.com/"><img src="logo.svg"')
+	assert rendered.contains('width="80"')
+	assert rendered.contains('alt="Project logo"')
+	assert rendered.contains('<h1>Project</h1>\n<p><a href="docs.md">Docs</a></p>\n</div>')
+	assert rendered.contains('<img src="badge.svg" alt="Visible badge">')
+	assert rendered.contains('<h2>Features</h2>')
+	assert rendered.contains('<p>Press <kbd>Enter</kbd></p>')
+	assert !rendered.contains('Hidden badge')
+	assert !rendered.contains('style=')
+	assert !rendered.contains('target=')
+}
+
+fn test_repository_markdown_sanitizes_html_attributes_and_balances_markup() {
+	source := '<div>\n<SCRIPT>secret</SCRIPT>\n' +
+		'<svg><text>foreign text</text></svg>\n' +
+		'<a href="java&#x09;script:example" onclick=example>Link</a>\n' +
+		'<img src=https://example.com/logo.svg?v=1 onerror=example alt="Safety &quot;check&quot;">\n' +
+		'<img src="data:text/html,example" srcset="https://example.com/alternate">\n' +
+		'<input type=checkbox checked formaction="https://example.com/">\n' +
+		'</article>\n\n`<div>`'
+	rendered := convert_repository_markdown_to_html(source)
+	assert rendered.contains('<a>Link</a>')
+	assert rendered.contains('<img src="https://example.com/logo.svg?v=1" alt="Safety &#34;check&#34;">')
+	assert rendered.contains('<img>')
+	assert rendered.contains('<input type="checkbox" disabled checked>')
+	assert rendered.ends_with('<p><code>&lt;div&gt;</code></p></div>')
+	for removed in ['secret', 'foreign text', 'onclick', 'onerror', 'javascript:', 'data:text',
+		'srcset', 'formaction', '</article>'] {
+		assert !rendered.contains(removed)
+	}
+}

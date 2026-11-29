@@ -27,6 +27,12 @@ pub fn convert_markdown_to_html(code string) string {
 	return inject_math_blocks(highlight_markdown_code(sanitized), placeholders)
 }
 
+pub fn convert_repository_markdown_to_html(code string) string {
+	content, math := extract_math_blocks(code)
+	rendered := markdown.to_unsanitized_html(content)
+	return highlight_markdown_code(sanitize_markdown_html(inject_math_blocks(rendered, math)))
+}
+
 fn highlight_markdown_code(html string) string {
 	// MD4C emits this opening tag only for code blocks with a language.
 	opening := '<pre><code class="language-'

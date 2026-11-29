@@ -15,14 +15,10 @@ const md_flag_tables = 0x0100
 const md_flag_strikethrough = 0x0200
 const md_flag_permissive_www_autolinks = 0x0400
 const md_flag_tasklists = 0x0800
-// Never pass repository/user supplied raw HTML through to the rendered page.
-// The previous regex based sanitizer could be bypassed with unquoted event
-// handlers and malformed/nested tags. Markdown formatting is still rendered,
-// while raw HTML is treated as ordinary text by md4c.
 const md_flag_no_html_blocks = 0x0020
 const md_flag_no_html_spans = 0x0040
 const md_flag_permissive_autolinks = md_flag_permissive_url_autolinks | md_flag_permissive_email_autolinks | md_flag_permissive_www_autolinks
-const md_dialect_github = md_flag_permissive_autolinks | md_flag_tables | md_flag_strikethrough | md_flag_tasklists | md_flag_no_html_blocks | md_flag_no_html_spans
+const md_dialect_github = md_flag_permissive_autolinks | md_flag_tables | md_flag_strikethrough | md_flag_tasklists
 
 type ProcessFn = fn (const_t &char, s u32, x voidptr)
 
@@ -33,7 +29,16 @@ fn write_data_cb(const_txt &char, size u32, userdata voidptr) {
 }
 
 pub fn to_html(input string) string {
+	return render_html(input, md_dialect_github | md_flag_no_html_blocks | md_flag_no_html_spans)
+}
+
+// to_unsanitized_html preserves inline and block HTML. Treat the result as untrusted.
+pub fn to_unsanitized_html(input string) string {
+	return render_html(input, md_dialect_github)
+}
+
+fn render_html(input string, flags u32) string {
 	mut wr := strings.new_builder(200)
-	C.md_html(input.str, input.len, write_data_cb, &wr, md_dialect_github, 0)
+	C.md_html(input.str, input.len, write_data_cb, &wr, flags, 0)
 	return wr.str().trim_space()
 }

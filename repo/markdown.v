@@ -16,7 +16,7 @@ struct RepoMarkdownLink {
 }
 
 fn render_repo_markdown(repo Repo, resolved RepoRefPath, directory string, source string) string {
-	rendered := highlight.convert_markdown_to_html(source)
+	rendered := highlight.convert_repository_markdown_to_html(source)
 	links := repo_markdown_links(rendered, directory)
 	mut paths := map[string]bool{}
 	for link in links {
@@ -49,7 +49,7 @@ fn render_repo_markdown(repo Repo, resolved RepoRefPath, directory string, sourc
 fn repo_markdown_links(rendered string, directory string) []RepoMarkdownLink {
 	mut links := []RepoMarkdownLink{}
 	mut cursor := 0
-	// Scan tags emitted by the Markdown renderer. Repository HTML is escaped.
+	// The renderer emits sanitized tags with href and src as the first attribute.
 	for {
 		start := rendered.index_after_('<', cursor)
 		if start < 0 {
@@ -156,10 +156,14 @@ fn add_repo_markdown_headings(rendered string) string {
 		}
 		cursor = start + 2
 		level := rendered[cursor]
-		if level < `1` || level > `6` || rendered[cursor + 1] != `>` {
+		if level < `1` || level > `6` || rendered[cursor + 1] !in [`>`, ` `] {
 			continue
 		}
-		text_start := start + 4
+		opening_end := rendered.index_after_('>', cursor + 1)
+		if opening_end < 0 {
+			break
+		}
+		text_start := opening_end + 1
 		closing := '</h${level.ascii_str()}>'
 		end := rendered.index_after_(closing, text_start)
 		if end < 0 {
@@ -180,7 +184,7 @@ fn add_repo_markdown_headings(rendered string) string {
 			next_suffix[slug] = number
 		}
 		used[anchor] = true
-		output.write_string(rendered[written..start + 3])
+		output.write_string(rendered[written..opening_end])
 		output.write_string(' id="${anchor}"><a class="repo-markdown-heading-link" href="#${anchor}" aria-label="Link to this section"></a>')
 		written = text_start
 	}

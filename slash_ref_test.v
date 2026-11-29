@@ -131,7 +131,9 @@ fn test_repository_markdown_keeps_relative_links_on_the_current_ref() {
 		'[section](#café)\n' +
 		'[external](https://example.com/README.md)\n' +
 		'[unsafe](javascript:alert%281%29)\n' +
-		'\n`[literal](main.v)`'
+		'\n`[literal](main.v)`\n\n' +
+		'<div align="center">\n<h2 dir="auto">HTML heading</h2>\n' +
+		'<a title="Raw link" href="main.v"><img alt="Logo" src="../logo.svg"></a>\n</div>'
 	rendered := render_repo_markdown(repo, ref, 'src', source)
 	assert rendered.contains('id="build-and-run--test"')
 	assert rendered.contains('id="café"')
@@ -144,4 +146,6 @@ fn test_repository_markdown_keeps_relative_links_on_the_current_ref() {
 	assert rendered.contains('href="https://example.com/README.md"')
 	assert !rendered.contains('href="javascript:')
 	assert rendered.contains('<code>[literal](main.v)</code>')
+	assert rendered.contains('<h2 dir="auto" id="html-heading">')
+	assert rendered.contains('<a href="/vlang/gitly/blob/feature/api/src/main.v" title="Raw link"><img src="/vlang/gitly/raw/feature/api/logo.svg" alt="Logo">')
 }
