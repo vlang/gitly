@@ -1,9 +1,8 @@
 module highlight
 
-const markdown = '<script>  alert(true) </script> <!--  comment -->test'
-
 fn test_convert_markdown_to_html() {
-	rendered := convert_markdown_to_html(markdown)
+	source := '<script>  alert(true) </script> <!--  comment -->test'
+	rendered := convert_markdown_to_html(source)
 	assert !rendered.contains('<script>')
 	assert rendered.contains('&lt;script&gt;')
 	assert rendered.contains('test</p>')
@@ -50,4 +49,27 @@ fn test_convert_markdown_filters_unsafe_link_schemes() {
 fn test_plain_text_highlighting_escapes_html() {
 	rendered, _, _ := highlight_text('<img src=x onerror=alert(1)>', 'notes.txt', false)
 	assert rendered == '&lt;img src=x onerror=alert(1)&gt;'
+}
+
+fn test_markdown_file_highlights_fenced_code() {
+	source := '# Example\n\n> ~~~Python title=example.py\n> def hello():\n>     return "hello" # comment\n> ~~~\n\n```js\nconst greeting = "hello";\n```'
+	rendered, _, _ := highlight_text(source, 'README.MD', false)
+	assert rendered.contains('<blockquote>\n<pre><code class="language-Python hl_code"><b>def</b> hello():\n    <b>return</b> <u>"hello"</u> <i># comment</i>\n</code></pre>')
+	assert rendered.contains('<pre><code class="language-js hl_code"><b>const</b> greeting')
+	assert rendered.contains('<h1>Example</h1>')
+}
+
+fn test_markdown_code_preserves_literal_text() {
+	source := '```js\nconst html = "<script>&lt;&amp;&quot;</script>";\n```\n\n```unknown\nconst x = "<tag>";\n```\n\n```\nconst y = 1;\n```\n\n    const z = 2;\n\n`const x`'
+	rendered := convert_markdown_to_html(source)
+	assert rendered.contains('<u>"&lt;script&gt;&amp;lt;&amp;amp;&amp;quot;&lt;/script&gt;"</u>')
+	assert rendered.contains('<pre><code class="language-unknown">const x = &quot;&lt;tag&gt;&quot;;\n</code></pre>')
+	assert rendered.contains('<pre><code>const y = 1;\n</code></pre>')
+	assert rendered.contains('<pre><code>const z = 2;\n</code></pre>')
+	assert rendered.contains('<p><code>const x</code></p>')
+}
+
+fn test_markdown_highlights_shell_fences() {
+	rendered := convert_markdown_to_html('```sh\nexport MODE="dev" # local settings\n```')
+	assert rendered.contains('<b>export</b> MODE=<u>"dev"</u> <i># local settings</i>')
 }

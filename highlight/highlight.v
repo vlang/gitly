@@ -138,10 +138,14 @@ pub fn highlight_text(st string, file_path string, commit bool) (string, int, in
 // track multi-line strings or block comments), so it suits diff rendering
 // where each line is colored independently.
 pub fn highlight_line(content string, file_path string) string {
+	lang := extension_to_lang(file_path) or { return escape_html(content) }
+	return highlight_source_line(content, lang)
+}
+
+fn highlight_source_line(content string, lang Lang) string {
 	if content.len == 0 {
 		return ''
 	}
-	lang := extension_to_lang(file_path) or { return escape_html(content) }
 	lc := lang.line_comments
 	mut mlc := ''
 	if lang.mline_comments.len >= 2 {
@@ -239,6 +243,8 @@ fn write(c u8) []u8 {
 		tmp << '&lt;'.bytes()
 	} else if c == `>` {
 		tmp << '&gt;'.bytes()
+	} else if c == `&` {
+		tmp << '&amp;'.bytes()
 	} else {
 		tmp << c
 	}

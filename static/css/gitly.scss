@@ -22,7 +22,8 @@ $small-radius: 3px;
 	}
 }
 
-.hl_table * {
+.hl_table *,
+.hl_code {
 	font-family: SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
 	"Courier New", monospace;
 	font-size: 12px;

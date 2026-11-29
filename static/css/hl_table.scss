@@ -37,19 +37,26 @@ pre {
 	height: 16px;
 }
 
-.hl_table b {
+.hl_code > * {
+	font-family: inherit;
+}
+
+.hl_table b,
+.hl_code > b {
 	// keyword
 	color: rgb(74, 103, 154);
 	font-weight: normal;
 }
 
-.hl_table u {
+.hl_table u,
+.hl_code > u {
 	// string
 	color: rgb(179, 58, 44);
 	text-decoration: none;
 }
 
-.hl_table i {
+.hl_table i,
+.hl_code > i {
 	// comment
 	color: rgb(169, 169, 169);
 	font-style: normal;

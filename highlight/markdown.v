@@ -1,6 +1,15 @@
 module highlight
 
 import markdown
+import strings
+
+const markdown_shell = Lang{
+	name:            'Shell'
+	lang_extensions: ['sh', 'bash', 'zsh']
+	line_comments:   '#'
+	string_start:    ['"', "'", '`']
+	keywords:        'case do done elif else esac export fi for function if in local readonly return set then trap unset until while'.split(' ')
+}
 
 pub fn convert_markdown_to_html(code string) string {
 	// Extract display-math blocks (...) before rendering so md4c does not
@@ -15,7 +24,73 @@ pub fn convert_markdown_to_html(code string) string {
 	// the dangerous attribute.
 	sanitized := sanitize_rendered_markdown_urls(rendered)
 
-	return inject_math_blocks(sanitized, placeholders)
+	return inject_math_blocks(highlight_markdown_code(sanitized), placeholders)
+}
+
+fn highlight_markdown_code(html string) string {
+	// MD4C emits this opening tag only for code blocks with a language.
+	opening := '<pre><code class="language-'
+	closing := '</code></pre>'
+	mut out := strings.new_builder(html.len)
+	mut written := 0
+	mut search_from := 0
+	for {
+		start := html.index_after_(opening, search_from)
+		if start < 0 {
+			break
+		}
+		language_start := start + opening.len
+		language_end := html.index_after_('">', language_start)
+		if language_end < 0 {
+			break
+		}
+		code_start := language_end + 2
+		code_end := html.index_after_(closing, code_start)
+		if code_end < 0 {
+			break
+		}
+		search_from = code_end + closing.len
+		lang := markdown_code_language(html[language_start..language_end]) or { continue }
+		out.write_string(html[written..language_end])
+		out.write_string(' hl_code">')
+		// Decode the characters escaped by MD4C once. The lexer then escapes
+		// the source as it emits HTML, preserving literal entities in code.
+		source := html[code_start..code_end].replace_each([
+			'&amp;',
+			'&',
+			'&lt;',
+			'<',
+			'&gt;',
+			'>',
+			'&quot;',
+			'"',
+		])
+		for i, line in source.split('\n') {
+			if i > 0 {
+				out.write_u8(`\n`)
+			}
+			out.write_string(highlight_source_line(line, lang))
+		}
+		written = code_end
+	}
+	if written == 0 {
+		return html
+	}
+	out.write_string(html[written..])
+	return out.str()
+}
+
+fn markdown_code_language(label string) ?Lang {
+	name := label.to_lower()
+	if name == 'shell' || name in markdown_shell.lang_extensions {
+		return markdown_shell
+	}
+	for lang in langs {
+		if name == lang.name.to_lower() || name in lang.lang_extensions {
+			return lang
+		}
+	}
+	return none
 }
 
 struct MathBlock {
@@ -42,7 +117,7 @@ fn extract_math_blocks(code string) (string, []MathBlock) {
 		placeholder := '${placeholder_prefix}${i}TOKEN'
 		blocks << MathBlock{
 			placeholder: placeholder
-			html: '<div class="math">${escape_html(content.trim_space())}</div>'
+			html:        '<div class="math">${escape_html(content.trim_space())}</div>'
 		}
 		out = out[..start] + placeholder + out[end + delimiter.len..]
 		i++
