@@ -1,6 +1,8 @@
 import os
 import log
+import encoding.html
 import net.http
+import net.urllib
 import time
 import json2
 import api
@@ -40,7 +42,9 @@ fn main() {
 	test_static_served()
 	test_oauth_page()
 
-	test_create_repo(token, 'test1', '')
+	description := 'Пример "Gitly" & <V>'
+	test_create_repo(token, 'test1', '', description)
+	test_repo_link_preview(test_username, 'test1', description)!
 	assert get_repo_commit_count(token, test_username, 'test1', default_branch) == 0
 	assert get_repo_issue_count(token, test_username, 'test1') == 0
 	assert get_repo_branch_count(token, test_username, 'test1') == 0
@@ -51,7 +55,7 @@ fn main() {
 	}
 
 	repo_name := 'test2'
-	test_create_repo(token, repo_name, test_github_repo_url)
+	test_create_repo(token, repo_name, test_github_repo_url, 'test description')
 	assert wait_for_repo_commits(token, test_username, repo_name, test_github_repo_primary_branch)
 	assert get_repo_issue_count(token, test_username, repo_name) == 0
 	assert get_repo_branch_count(token, test_username, repo_name) > 0
@@ -220,6 +224,7 @@ fn test_register_page() {
 	assert register_page.body.contains("<form id='register-form' method='post' action='/register'>")
 	assert register_page.body.contains('<html>')
 	assert register_page.body.contains('</html>')
+	assert register_page.body.contains('<meta name="description" content="Open-source development platform written in V">')
 
 	ilog('Ensure there is a welcome and register message')
 	assert register_page.body.contains('Register an admin account')
@@ -380,6 +385,16 @@ fn test_repo_page(username string, repo_name string) {
 	assert repo_page_result.status_code == 200
 }
 
+fn test_repo_link_preview(username string, repo_name string, description string) ! {
+	page := http.get(prepare_url('${username}/${repo_name}'))!
+	assert page.status_code == 200
+	assert page.body.contains('<meta property="og:title" content="${username}/${repo_name} - Gitly">')
+	assert html.unescape(page.body.find_between('<meta property="og:description" content="',
+		'"')) == description
+	assert html.unescape(page.body.find_between('<meta name="description" content="',
+		'"')) == description
+}
+
 fn test_branch_page(username string, repo_name string, branch_name string) {
 	ilog('Testing the new branch /${username}/${repo_name}/tree/${branch_name} page is up')
 	branch_page_result := http.get(prepare_url('${username}/${repo_name}/tree/${branch_name}')) or {
@@ -531,8 +546,7 @@ fn test_login_with_token(username string, token string) {
 	assert login_result.body.contains("<a href='/${username}'>${username}</a>")
 }
 
-fn test_create_repo(token string, name string, clone_url string) {
-	description := 'test description'
+fn test_create_repo(token string, name string, clone_url string, description string) {
 	repo_visibility := 'public'
 
 	response := http.fetch(http.FetchConfig{
@@ -541,7 +555,7 @@ fn test_create_repo(token string, name string, clone_url string) {
 			'token': token
 		}
 		url:     prepare_url('new')
-		data:    'name=${name}&description=${description}&clone_url=${clone_url}&repo_visibility=${repo_visibility}&no_redirect=1'
+		data:    'name=${name}&description=${urllib.query_escape(description)}&clone_url=${clone_url}&repo_visibility=${repo_visibility}&no_redirect=1'
 	}) or { exit_with_message(err.str()) }
 
 	assert response.status_code == 200

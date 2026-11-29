@@ -71,17 +71,18 @@ mut:
 pub struct Context {
 	veb.Context
 mut:
-	user           User
-	current_path   string
-	page_title     string
-	page_gen_time  string
-	page_gen_start i64
-	is_tree        bool
-	show_pricing   bool
-	logged_in      bool
-	path_split     []string
-	branch         string
-	lang           Lang = .en // .ru
+	user             User
+	current_path     string
+	page_title       string
+	page_description string = 'Open-source development platform written in V'
+	page_gen_time    string
+	page_gen_start   i64
+	is_tree          bool
+	show_pricing     bool
+	logged_in        bool
+	path_split       []string
+	branch           string
+	lang             Lang = .en // .ru
 }
 
 fn new_app() !&App {

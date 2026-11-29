@@ -950,6 +950,10 @@ fn (mut app App) tree(mut ctx Context, username string, repo_name string, locati
 	}
 
 	eprintln('[tree] pre-render TOTAL ${username}/${repo_name}: ${time.ticks() - tree_t0}ms')
+	description := repo.description.trim_space()
+	if description != '' {
+		ctx.page_description = description
+	}
 	return $veb.html()
 }
 
