@@ -30,12 +30,12 @@ mut:
 	logo                    string
 	webhook_secret          string
 	tags_count              int
-	nr_open_issues          int @[sql: 'open_issues_count']
-	nr_open_prs             int @[sql: 'open_prs_count']
-	nr_releases             int @[sql: 'releases_count']
-	nr_branches             int @[sql: 'branches_count']
+	nr_open_issues          int
+	nr_open_prs             int
+	nr_releases             int
+	nr_branches             int
 	nr_tags                 int
-	nr_stars                int @[sql: 'stars_count']
+	nr_stars                int
 	lang_stats              []LangStat @[skip]
 	created_at              int
 	nr_contributors         int

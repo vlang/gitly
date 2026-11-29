@@ -196,3 +196,36 @@ fn test_save_repo_writes_updated_counters() ! {
 	assert other.nr_tags == 2
 	assert other.nr_stars == 3
 }
+
+fn test_repo_counter_migration_preserves_values_from_aliased_columns() ! {
+	$if !sqlite ? {
+		return
+	}
+	root := os.join_path(os.temp_dir(), 'gitly_orm_counter_migration_${os.getpid()}')
+	os.mkdir_all(root)!
+	defer {
+		os.rmdir_all(root) or {}
+	}
+	mut app := orm_fixture_app(root)!
+	defer {
+		app.db.close() or {}
+	}
+	app.db.exec('update repo set nr_open_issues = 3, nr_open_prs = 5, nr_releases = 7, nr_branches = 11, nr_stars = 13')!
+	for column, alias in {
+		'nr_open_issues': 'open_issues_count'
+		'nr_open_prs':    'open_prs_count'
+		'nr_releases':    'releases_count'
+		'nr_branches':    'branches_count'
+		'nr_stars':       'stars_count'
+	} {
+		app.db.exec('alter table repo rename column ${sql_table(column)} to ${sql_table(alias)}')!
+	}
+	app.migrate_repo_counter_columns()!
+	app.migrate_repo_counter_columns()!
+	repo := app.find_repo_by_name_and_username('project', 'owner') or { panic('repo not found') }
+	assert repo.nr_open_issues == 3
+	assert repo.nr_open_prs == 5
+	assert repo.nr_releases == 7
+	assert repo.nr_branches == 11
+	assert repo.nr_stars == 13
+}

@@ -733,6 +733,7 @@ fn (mut app App) migrate_tables() ! {
 	app.add_missing_column('Settings', 'disable_tree_folder_size', db_bool_column_type())!
 	app.add_missing_column('Settings', 'governance_backfilled', db_bool_column_type())!
 	app.add_missing_column('Repo', 'is_deleted', db_bool_column_type())!
+	app.migrate_repo_counter_columns()!
 	app.add_missing_column('Repo', 'disable_discussions', db_bool_column_type())!
 	app.add_missing_column('Repo', 'disable_projects', db_bool_column_type())!
 	app.add_missing_column('Repo', 'disable_milestones', db_bool_column_type())!
@@ -896,6 +897,28 @@ fn (mut app App) clear_legacy_local_github_usernames() ! {
 fn (mut app App) backfill_repo_created_at() ! {
 	created_at := int(time.now().unix())
 	app.db.exec('update ${sql_table('Repo')} set ${sql_table('created_at')} = ${created_at} where ${sql_table('created_at')} is null or ${sql_table('created_at')} <= 0')!
+}
+
+fn (mut app App) migrate_repo_counter_columns() ! {
+	// Some compiler versions used the ORM aliases to create these columns.
+	// Older databases and Gitly's search queries use the nr_* names.
+	aliases := {
+		'nr_open_issues': 'open_issues_count'
+		'nr_open_prs':    'open_prs_count'
+		'nr_releases':    'releases_count'
+		'nr_branches':    'branches_count'
+		'nr_stars':       'stars_count'
+	}
+	for column, alias in aliases {
+		if db_column_exists(mut app.db, 'Repo', column)! {
+			continue
+		}
+		if db_column_exists(mut app.db, 'Repo', alias)! {
+			app.db.exec('alter table ${sql_table('Repo')} rename column ${sql_table(alias)} to ${sql_table(column)}')!
+		} else {
+			app.add_missing_column('Repo', column, 'INTEGER NOT NULL DEFAULT 0')!
+		}
+	}
 }
 
 fn (mut app App) add_missing_column(table_name string, column_name string, column_type string) ! {
