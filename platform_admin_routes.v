@@ -69,6 +69,7 @@ fn (mut app App) render_platform_admin(mut ctx Context, created_secret string) v
 	if !ctx.is_admin() {
 		return ctx.redirect_to_index()
 	}
+	admin_page := 'platform'
 	quotas := sql app.db {
 		select from NamespaceQuota order by namespace
 	} or { []NamespaceQuota{} }

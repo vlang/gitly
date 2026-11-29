@@ -1,0 +1,55 @@
+<aside class="admin-sidebar">
+	<h2>Admin panel</h2>
+	<nav aria-label="Administration">
+		<a href="/admin"
+		@if admin_page == 'dashboard'
+			aria-current="page"
+		@end
+		>Dashboard</a>
+		<details open>
+			<summary>Identity &amp; access</summary>
+			<a href="/admin/users"
+			@if admin_page == 'users'
+				aria-current="page"
+			@end
+			>User accounts</a>
+			<a href="/admin/inventory/organizations"
+			@if admin_page == 'organizations'
+				aria-current="page"
+			@end
+			>Organizations</a>
+			<a href="/admin/platform#providers">Directory providers</a>
+		</details>
+		<details open>
+			<summary>Code assets</summary>
+			<a href="/admin/inventory/repositories"
+			@if admin_page == 'repositories'
+				aria-current="page"
+			@end
+			>Repositories</a>
+			<a href="/admin/platform#quotas">Namespace quotas</a>
+		</details>
+		<details open>
+			<summary>Configuration</summary>
+			<a href="/admin/settings"
+			@if admin_page == 'settings'
+				aria-current="page"
+			@end
+			>Settings</a>
+			<a href="/admin/platform"
+			@if admin_page == 'platform'
+				aria-current="page"
+			@end
+			>Platform</a>
+		</details>
+		<details open>
+			<summary>Monitoring</summary>
+			<a href="/admin/statistics"
+			@if admin_page == 'statistics'
+				aria-current="page"
+			@end
+			>Statistics</a>
+			<a href="/admin/platform#jobs">Background jobs</a>
+		</details>
+	</nav>
+</aside>

@@ -440,6 +440,7 @@ fn (mut app App) execute_platform_job(job PlatformJob) ! {
 		'package_retention' { app.apply_package_retention(job.payload.int())! }
 		'container_retention' { app.apply_container_retention(job.payload.int())! }
 		'telemetry_retention' { app.prune_telemetry(job.payload.int())! }
+		'repository_health' { app.check_repository_connectivity()! }
 		else {
 			return error('unknown background job kind `${job.kind}`')
 		}

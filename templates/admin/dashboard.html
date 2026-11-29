@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html>
+	<head>
+		@include '../layout/head.html'
+	</head>
+	<body>
+		@include '../layout/header.html'
+
+		<div class="content admin-layout">
+			@include 'sidebar.html'
+			<main class="admin-main">
+				<h1>Dashboard</h1>
+				<dl class="admin-instance">
+					<div><dt>Gitly version</dt><dd>@app.version</dd></div>
+					<div><dt>Database</dt><dd>@{db_backend_name()}</dd></div>
+					<div><dt>Uptime</dt><dd>@app.running_since()</dd></div>
+				</dl>
+
+				<section class="admin-panel" aria-labelledby="maintenance-title">
+					<div class="admin-panel-header">
+						<h2 id="maintenance-title">Maintenance operations</h2>
+						<a href="/admin/platform#jobs">View background jobs</a>
+					</div>
+					@if ctx.form_error != ''
+						<p class="form-error admin-feedback" role="alert">@ctx.form_error</p>
+					@end
+					@if notice != ''
+						<p class="admin-feedback" role="status">@notice</p>
+					@end
+					<ul class="admin-operation-list">
+						<li>
+							<div>
+								<h3>Check repository health</h3>
+								<p>Queue a Git object connectivity check for all ready repositories.</p>
+							</div>
+							<form action="/admin/maintenance/repository-health" method="post">
+								<button type="submit" aria-label="Run repository health check">Run</button>
+							</form>
+						</li>
+						<li>
+							<div>
+								<h3>Synchronize authorized SSH keys</h3>
+								@if ssh_configured
+									<p>Refresh Gitly’s managed entries in the SSH authorized keys file.</p>
+								@else
+									<p>Available when SSH and a managed authorized keys path are configured.</p>
+								@end
+							</div>
+							<form action="/admin/maintenance/ssh-keys" method="post">
+								<button type="submit" aria-label="Run SSH key synchronization"
+								@if !ssh_configured
+									disabled
+								@end
+								>Run</button>
+							</form>
+						</li>
+						<li>
+							<div>
+								<h3>Create a verified backup</h3>
+								<p>Open disaster recovery to create a backup and review previous backups.</p>
+							</div>
+							<a href="/admin/platform#backups">Backups</a>
+						</li>
+					</ul>
+				</section>
+			</main>
+		</div>
+
+		@include '../layout/footer.html'
+	</body>
+</html>

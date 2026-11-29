@@ -6,40 +6,36 @@
 	<body>
 		@include '../layout/header.html'
 
-		<div class="content">
-			<h1>Admin panel</h1>
+		<div class="content admin-layout">
+			@include 'sidebar.html'
+			<main class="admin-main">
+				<h1>Settings</h1>
+				@if ctx.form_error != ''
+					<p class="form-error" role="alert">@ctx.form_error</p>
+				@end
 
-			<div class="admin-menu">
-				<span>Settings</span>
-				|
-				<a href="/admin/users">Users</a>
-				|
-				<a href="/admin/statistics">Statistics</a>
-				|
-				<a href="/admin/platform">Platform</a>
-			</div>
-
-			<form action='/admin/settings' method='post' class='form' autocomplete='off'>
-				<div class="field">
-					<label>OAuth client id:</label>
-					<input name='oauth_client_id' type='text' placeholder='...'>
-				</div>
-				<div class="field">
-					<label>OAuth client secret:</label>
-					<input name='oauth_client_secret' type='password' autocomplete='new-password' placeholder='...'>
-				</div>
-				<div class="field">
-					<input id="tree_folder_size_enabled" name="tree_folder_size_enabled" type="checkbox"
-					@if app.settings.tree_folder_size_enabled()
-						checked
-					@end
-					>
-					<label for="tree_folder_size_enabled">Display folder sizes in repository tree</label>
-				</div>
-				<div class="field">
-					<input type='submit' value='Update settings'>
-				</div>
-			</form>
+				<form action='/admin/settings' method='post' class='form' autocomplete='off'>
+					<div class="field">
+						<label for="oauth-client-id">OAuth client ID</label>
+						<input id="oauth-client-id" name="oauth_client_id" type="text">
+					</div>
+					<div class="field">
+						<label for="oauth-client-secret">OAuth client secret</label>
+						<input id="oauth-client-secret" name="oauth_client_secret" type="password" autocomplete="new-password">
+					</div>
+					<div class="field">
+						<input id="tree_folder_size_enabled" name="tree_folder_size_enabled" type="checkbox"
+						@if app.settings.tree_folder_size_enabled()
+							checked
+						@end
+						>
+						<label for="tree_folder_size_enabled">Display folder sizes in repository tree</label>
+					</div>
+					<div class="field">
+						<input type='submit' value='Update settings'>
+					</div>
+				</form>
+			</main>
 		</div>
 
 		@js '/js/block-form.js'

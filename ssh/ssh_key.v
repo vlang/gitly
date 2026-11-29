@@ -451,12 +451,12 @@ fn (app &App) ssh_forced_command(kind string, id int) string {
 	return 'restrict,no-agent-forwarding,no-port-forwarding,no-pty,no-user-rc,no-X11-forwarding,command="${authorized_keys_option_escape(command)}"'
 }
 
-fn (mut app App) managed_authorized_key_lines() []string {
+fn (mut app App) managed_authorized_key_lines() ![]string {
 	now := int(time.now().unix())
 	mut lines := []string{}
 	keys := sql app.db {
 		select from SshKey order by id
-	} or { []SshKey{} }
+	}!
 	for key in keys {
 		if key.usable_for_auth(now) && is_valid_ssh_public_key(key.key) {
 			lines << '${app.ssh_forced_command('user', key.id)} ${key.key} gitly-user-${key.user_id}'
@@ -464,7 +464,7 @@ fn (mut app App) managed_authorized_key_lines() []string {
 	}
 	keys2 := sql app.db {
 		select from DeployKey order by id
-	} or { []DeployKey{} }
+	}!
 	for key in keys2 {
 		if key.usable_for_auth(now) && is_valid_ssh_public_key(key.key) {
 			lines << '${app.ssh_forced_command('deploy', key.id)} ${key.key} gitly-deploy-${key.repo_id}'
@@ -508,9 +508,12 @@ fn (mut app App) sync_authorized_keys() ! {
 	}
 	parent := os.dir(path)
 	os.mkdir_all(parent)!
-	existing := os.read_file(path) or { '' }
-	content := replace_managed_authorized_keys(existing, app.managed_authorized_key_lines())
+	existing := if os.exists(path) { os.read_file(path)! } else { '' }
+	content := replace_managed_authorized_keys(existing, app.managed_authorized_key_lines()!)
 	tmp := '${path}.gitly-${os.getpid()}-${rand.ulid()}'
+	defer {
+		os.rm(tmp) or {}
+	}
 	os.write_file(tmp, content)!
 	os.chmod(tmp, 0o600)!
 	os.mv(tmp, path, overwrite: true)!

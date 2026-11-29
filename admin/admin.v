@@ -79,5 +79,6 @@ pub fn (mut app App) update_gitly_settings(oauth_client_id string, oauth_client_
 }
 
 fn (mut ctx Context) is_admin() bool {
-	return ctx.logged_in && ctx.user.is_admin
+	ctx.set_header(.cache_control, 'no-store')
+	return ctx.logged_in && ctx.user.is_registered && !ctx.user.is_blocked && ctx.user.is_admin
 }

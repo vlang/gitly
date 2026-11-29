@@ -442,9 +442,8 @@ pub fn (mut app App) find_repo_registered_contributor(id int) []User {
 }
 
 pub fn (mut app App) get_all_registered_users_as_page(offset int) []User {
-	// FIXME: 30 -> admin_users_per_page
 	mut users := sql app.db {
-		select from User where is_registered == true limit 30 offset offset
+		select from User where is_registered == true order by id limit admin_rows_per_page offset offset
 	} or { [] }
 	for i, user in users {
 		users[i].emails = app.find_user_emails(user.id)

@@ -44,6 +44,7 @@ fn main() {
 
 	description := 'Пример "Gitly" & <V>'
 	test_create_repo(token, 'test1', '', description)
+	test_admin_panel(token)!
 	test_repo_link_preview(test_username, 'test1', description)!
 	assert get_repo_commit_count(token, test_username, 'test1', default_branch) == 0
 	assert get_repo_issue_count(token, test_username, 'test1') == 0
@@ -279,6 +280,97 @@ fn test_static_served() {
 	assert css.status_code != 404
 	assert css.body.contains('body')
 	assert css.body.contains('html')
+}
+
+fn test_admin_panel(token string) ! {
+	ilog('Check administrator navigation, access control, and maintenance jobs')
+	_, member_token := register_user('panel-member', '1234zxcv', 'panel-member@example.com')!
+	assert member_token != ''
+	maintenance_path := 'admin/maintenance/repository-health'
+	for unauthorized_token in ['', member_token] {
+		page := http.fetch(
+			url:            prepare_url('admin')
+			cookies:        {
+				'token': unauthorized_token
+			}
+			allow_redirect: false
+		)!
+		assert page.status_code == 302
+		assert page.header.get(.location) or { '' } == '/'
+		assert !page.body.contains('Maintenance operations')
+		denied := http.fetch(
+			method:         .post
+			url:            prepare_url(maintenance_path)
+			cookies:        {
+				'token': unauthorized_token
+			}
+			allow_redirect: false
+		)!
+		assert denied.status_code == 302
+		assert denied.header.get(.location) or { '' } == '/'
+	}
+
+	cookies := {
+		'token': token
+	}
+	for path, heading in {
+		'admin':                         'Dashboard'
+		'admin/users':                   'User accounts'
+		'admin/settings':                'Settings'
+		'admin/statistics':              'Statistics'
+		'admin/platform':                'Platform'
+		'admin/inventory/repositories':  'Repositories'
+		'admin/inventory/organizations': 'Organizations'
+	} {
+		page := http.fetch(url: prepare_url(path), cookies: cookies, allow_redirect: false)!
+		assert page.status_code == 200
+		assert page.header.get(.cache_control) or { '' } == 'no-store'
+		assert page.body.contains('<h1>${heading}</h1>')
+		assert page.body.contains('aria-label="Administration"')
+		match path {
+			'admin' {
+				assert page.body.contains('Maintenance operations')
+			}
+			'admin/inventory/repositories' {
+				assert page.body.contains('bob/test1</a>')
+			}
+			'admin/inventory/organizations' {
+				assert page.body.contains('No organizations yet.')
+			}
+			else {}
+		}
+	}
+	cross_site := http.fetch(
+		method:         .post
+		url:            prepare_url(maintenance_path)
+		cookies:        cookies
+		header:         http.new_header(key: .origin, value: 'https://example.com')
+		allow_redirect: false
+	)!
+	assert cross_site.status_code == 403
+
+	queued := http.fetch(
+		method:         .post
+		url:            prepare_url(maintenance_path)
+		cookies:        cookies
+		allow_redirect: false
+	)!
+	assert queued.status_code == 302
+	location := queued.header.get(.location) or { '' }
+	assert location.starts_with('/admin/platform#job-')
+	job_row := 'id="${location.all_after('#')}"'
+	for _ in 0 .. 40 {
+		platform := http.fetch(url: prepare_url('admin/platform'), cookies: cookies)!
+		assert platform.body.contains(job_row)
+		job_html := platform.body.all_after(job_row).all_before('</li>')
+		assert job_html.contains('Repository health')
+		assert !job_html.contains('>failed<')
+		if job_html.contains('>complete<') {
+			return
+		}
+		time.sleep(250 * time.millisecond)
+	}
+	return error('Repository health job did not complete')
 }
 
 fn test_user_page(username string) {

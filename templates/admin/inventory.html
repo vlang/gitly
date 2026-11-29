@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html>
+	<head>
+		@include '../layout/head.html'
+	</head>
+	<body>
+		@include '../layout/header.html'
+
+		<div class="content admin-layout">
+			@include 'sidebar.html'
+			<main class="admin-main">
+				<h1>@title</h1>
+				@if count == 0
+					<p>No @kind yet.</p>
+				@else
+					<div class="admin-panel">
+						<table class="admin-inventory">
+							<thead>
+								<tr>
+									<th scope="col">Name</th>
+									@if is_repositories
+										<th scope="col">Visibility</th>
+									@else
+										<th scope="col">Contact email</th>
+									@end
+								</tr>
+							</thead>
+							<tbody>
+								@for repo in repos
+									<tr>
+										<td>
+											@if app.can_read_repo(ctx, repo)
+												<a href="/@repo.user_name/@repo.name">@repo.user_name/@repo.name</a>
+											@else
+												@repo.user_name/@repo.name
+											@end
+										</td>
+										<td>
+											@if repo.is_public
+												Public
+											@else
+												Private
+											@end
+										</td>
+									</tr>
+								@end
+								@for org in orgs
+									<tr>
+										<td>
+											@if org.parent_id > 0
+												<a href="/groups/@org.id">@org.name</a>
+											@else
+												<a href="/@org.name">@org.name</a>
+											@end
+										</td>
+										<td>@org.contact_email</td>
+									</tr>
+								@end
+							</tbody>
+						</table>
+					</div>
+					@if page_count > 0
+						<nav class="admin-pagination" aria-label="Inventory pages">
+							@if page_i > 0
+								<a href="/admin/inventory/@kind?page=@prev_page">Previous</a>
+							@end
+							<span>Page @{page_i + 1} of @{page_count + 1}</span>
+							@if page_i < page_count
+								<a href="/admin/inventory/@kind?page=@next_page">Next</a>
+							@end
+						</nav>
+					@end
+				@end
+			</main>
+		</div>
+
+		@include '../layout/footer.html'
+	</body>
+</html>
