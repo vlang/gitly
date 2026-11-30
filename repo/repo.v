@@ -726,7 +726,7 @@ fn (mut app App) update_repo_from_fs(mut repo Repo, recompute_lang_stats bool) !
 	// repos; callers on the git push hot path pass `false` and run it in a
 	// background thread instead, so the git client is not blocked.
 	if recompute_lang_stats {
-		repo.analyze_lang(app)!
+		repo.analyze_lang(mut app)!
 	}
 
 	app.info(repo.nr_contributors.str())
@@ -768,7 +768,7 @@ fn (mut app App) update_repo_from_remote(mut repo Repo) ! {
 	repo.git('fetch --all')
 	repo.git('pull --all')
 
-	repo.analyze_lang(app)!
+	repo.analyze_lang(mut app)!
 
 	app.info(repo.nr_contributors.str())
 	app.fetch_branches(repo)!
@@ -930,21 +930,55 @@ fn bg_recompute_lang_stats(repo_id int, conf config.Config) {
 		eprintln('bg_recompute_lang_stats: repo ${repo_id} not found')
 		return
 	}
-	repo.analyze_lang(app) or {
+	repo.analyze_lang(mut app) or {
 		eprintln('bg_recompute_lang_stats: analyze_lang failed for repo ${repo_id}: ${err}')
 	}
 }
 
-fn (r &Repo) analyze_lang(app &App) ! {
-	file_paths := r.get_all_file_paths()
+fn (r &Repo) analyze_lang(mut app App) ! {
+	branch_ref := 'refs/heads/${r.primary_branch}'
+	tip := git.Git.exec_in_dir(r.git_dir, ['rev-parse', '--verify', '--quiet', branch_ref])
+	if tip.exit_code == 1 {
+		// An empty repository has no default branch to analyze yet.
+		return
+	}
+	if tip.exit_code != 0 {
+		return error(tip.output)
+	}
+	revision := tip.output.trim_space()
+	file_paths := r.get_all_file_paths(revision)!
+	mut c_sources := map[string]bool{}
+	mut cpp_sources := map[string]bool{}
+	for file_path in file_paths {
+		extension := os.file_ext(file_path)
+		match extension {
+			'.c' { c_sources[file_path.trim_string_right(extension)] = true }
+			'.cc', '.cpp', '.cxx', '.C' {
+				cpp_sources[file_path.trim_string_right(extension)] = true
+			}
+			else {}
+		}
+	}
 
 	mut all_size := 0
 	mut lang_stats := map[string]int{}
 	mut langs := map[string]highlight.Lang{}
 
 	for file_path in file_paths {
-		lang := highlight.extension_to_lang(file_path.split('.').last()) or { continue }
-		file_content := r.read_file(r.primary_branch, file_path)
+		mut extension := os.file_ext(file_path)
+		if extension == '.h' {
+			// Prefer a matching implementation, then use C++ only when the
+			// repository has C++ implementations and no C implementations.
+			stem := file_path.trim_string_right(extension)
+			extension = if stem !in c_sources && (stem in cpp_sources
+				|| (cpp_sources.len > 0 && c_sources.len == 0)) {
+				'.cpp'
+			} else {
+				'.c'
+			}
+		}
+		lang := highlight.extension_to_lang(extension) or { continue }
+		file_content := git.Git.show_file_blob(r.git_dir, revision, file_path)!
 		lines := file_content.split_into_lines()
 		size := calc_lines_of_code(lines, lang)
 
@@ -960,7 +994,6 @@ fn (r &Repo) analyze_lang(app &App) ! {
 	}
 
 	mut d_lang_stats := []LangStat{}
-	mut tmp_a := []int{}
 
 	for lang, amount in lang_stats {
 		// skip 0 lines of code
@@ -971,36 +1004,21 @@ fn (r &Repo) analyze_lang(app &App) ! {
 		mut tmp := f32(amount) / f32(all_size)
 		tmp *= 1000
 		pct := int(tmp)
-		if pct !in tmp_a {
-			tmp_a << pct
-		}
 		lang_data := langs[lang]
 		d_lang_stats << LangStat{
-			repo_id: r.id
-			name: lang_data.name
-			pct: pct
-			color: lang_data.color
-			lines_count: amount
+			repo_id:            r.id
+			name:               lang_data.name
+			pct:                pct
+			color:              lang_data.color
+			lines_count:        amount
+			classifier_version: lang_stat_classifier_version
 		}
 	}
 
-	tmp_a.sort()
-	tmp_a = tmp_a.reverse()
-
-	mut tmp_stats := []LangStat{}
-
-	for pct in tmp_a {
-		all_with_ptc := r.lang_stats.filter(it.pct == pct)
-		for lang in all_with_ptc {
-			tmp_stats << lang
-		}
+	if git_rev_parse(r.git_dir, branch_ref)! != revision {
+		return error('The default branch changed during language analysis')
 	}
-
-	app.remove_repo_lang_stats(r.id)!
-
-	for lang_stat in d_lang_stats {
-		app.add_lang_stat(lang_stat)!
-	}
+	app.replace_repo_lang_stats(r.id, d_lang_stats)!
 }
 
 fn calc_lines_of_code(lines []string, lang highlight.Lang) int {
@@ -1044,11 +1062,19 @@ fn calc_lines_of_code(lines []string, lang highlight.Lang) int {
 	return size
 }
 
-fn (r &Repo) get_all_file_paths() []string {
-	ls_output := r.git('ls-tree -r ${r.primary_branch} --name-only')
+fn (r &Repo) get_all_file_paths(revision string) ![]string {
+	tree := git.Git.exec_in_dir(r.git_dir, ['ls-tree', '-r', '-z', revision, '--'])
+	if tree.exit_code != 0 {
+		return error(tree.output)
+	}
 	mut file_paths := []string{}
 
-	for file_path in ls_output.split_into_lines() {
+	for entry in tree.output.split('\x00') {
+		separator := entry.index('\t') or { continue }
+		if !entry[..separator].contains(' blob ') {
+			continue
+		}
+		file_path := entry[separator + 1..]
 		path_parts := file_path.split('/')
 		has_ignored_folders := path_parts.any(ignored_folder.contains(it))
 

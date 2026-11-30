@@ -63,6 +63,57 @@ fn init_repo_core_git_repo(path string) {
 	must_repo_core_git(path, ['config', 'user.email', 'repo-test@example.com'])
 }
 
+fn test_repo_language_stats_classify_c_headers_and_refresh_cached_counts() ! {
+	$if sqlite ? {
+		mut app, db_path := repo_core_test_app('languages')!
+		repo_dir := os.join_path(os.temp_dir(), 'gitly_repo_core_languages_${os.getpid()}')
+		init_repo_core_git_repo(repo_dir)
+		defer {
+			cleanup_repo_core_test(mut app, db_path, repo_dir)
+		}
+		repo := Repo{
+			id:             1
+			name:           'languages'
+			user_id:        1
+			user_name:      'owner'
+			git_dir:        repo_dir
+			primary_branch: 'main'
+		}
+		app.add_repo(repo)!
+		date := '2026-01-01T00:00:00Z'
+		repo_core_commit(repo_dir, 'include/player.h', 'int play(void);\n', 'add C API', date)!
+		repo_core_commit(repo_dir, 'main.v', 'fn main() {}\n', 'add V source', date)!
+		legacy_stat := LangStat{
+			repo_id:     repo.id
+			name:        'C++'
+			pct:         500
+			lines_count: 1
+		}
+		sql app.db {
+			insert legacy_stat into LangStat
+		}!
+
+		app.refresh_legacy_cpp_lang_stats()!
+		stats := app.find_repo_lang_stats(repo.id)
+		assert stats.len == 2
+		assert stats.any(it.name == 'C' && it.lines_count == 1 && it.pct == 500)
+		assert stats.any(it.name == 'V' && it.lines_count == 1 && it.pct == 500)
+
+		repo_core_commit(repo_dir, 'src/player.c', 'int play(void) { return 0; }\n', 'add C source', date)!
+		repo_core_commit(repo_dir, 'src/view.cxx', 'void render() {}\n', 'add C++ source', date)!
+		repo_core_commit(repo_dir, 'src/view.h', 'void render();\n', 'add C++ header', date)!
+		repo_core_commit(repo_dir, 'include/settings.hpp', 'struct Settings {};\n', 'add explicit C++ header', date)!
+
+		repo.analyze_lang(mut app)!
+		mixed_stats := app.find_repo_lang_stats(repo.id)
+		assert mixed_stats.len == 3
+		assert mixed_stats.any(it.name == 'C' && it.lines_count == 2)
+		assert mixed_stats.any(it.name == 'C++' && it.lines_count == 3)
+		app.refresh_legacy_cpp_lang_stats()!
+		assert app.find_repo_lang_stats(repo.id) == mixed_stats
+	}
+}
+
 fn test_repo_indexing_discovers_merged_commits_after_known_first_parent() {
 	$if sqlite ? {
 		mut app, db_path := repo_core_test_app('merge')!

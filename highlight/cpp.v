@@ -3,7 +3,7 @@ module highlight
 fn init_cpp() Lang {
 	return Lang{
 		name:            'C++'
-		lang_extensions: ['cpp', 'cc', 'hh', 'h']
+		lang_extensions: ['cpp', 'cc', 'cxx', 'C', 'hpp', 'hh', 'hxx', 'h']
 		line_comments:   '//'
 		mline_comments:  ['/*', '*/']
 		string_start:    ['"', "'"]
