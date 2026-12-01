@@ -1150,5 +1150,5 @@ pub fn (mut app App) wiki_page(mut ctx Context, username string, repo_name strin
 	}
 	wiki_content := veb.RawHtml(highlight.convert_markdown_to_html(content))
 	ctx.set_page_title(['Wiki', '/'])
-	return $veb.html()
+	return $veb.html('templates/wiki.html')
 }
