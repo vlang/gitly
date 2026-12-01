@@ -17,7 +17,7 @@
 					<a href="/search?query=@valid_query&type=users">users</a>
 					|
 					<a href="/search?query=@valid_query&type=code">code</a>
-				@elseif search_type == 'users'
+				@else if search_type == 'users'
 					<a href="/search?query=@valid_query&type=repos">repositories</a>
 					|
 					<span>users</span>
