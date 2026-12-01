@@ -925,8 +925,8 @@ fn (mut app App) complete_instance_backup(id int, now int) !InstanceBackup {
 	repository_prefix := app.config.repo_storage_path.trim_string_right('/') + '/'
 	include_separate_object_root := app.config.object_storage_url == ''
 		&& object_root != app.config.repo_storage_path && !object_root.starts_with(repository_prefix)
+	object_root_name := os.base(object_root)
 	if include_separate_object_root {
-		object_root_name := os.base(object_root)
 		args << '--exclude=${object_root_name}/backups'
 	}
 	args << '-C'
