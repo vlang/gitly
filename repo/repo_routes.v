@@ -1119,6 +1119,27 @@ pub fn (mut app App) blob(mut ctx Context, username string, repo_name string, lo
 	return $veb.html()
 }
 
+@['/:username/:repo_name/blame/:location...']
+pub fn (mut app App) blame(mut ctx Context, username string, repo_name string, location string) veb.Result {
+	repo := app.find_repo_by_name_and_username(repo_name, username) or { return ctx.not_found() }
+	if !app.can_read_repo(ctx, repo) {
+		return ctx.not_found()
+	}
+	resolved := resolve_repo_ref_path(repo, location, true) or { return ctx.not_found() }
+	branch_name := resolved.ref_name
+	path := resolved.path
+	blame_res := git.Git.exec_in_dir(repo.git_dir, ['blame', '--porcelain', branch_name, '--',
+		path])
+	mut blame_output := ''
+	if blame_res.exit_code == 0 {
+		blame_output = blame_res.output
+	} else {
+		blame_output = 'Unable to compute blame for this file.'
+	}
+	ctx.set_page_title(['Blame', '/'])
+	return $veb.html()
+}
+
 @['/:user/:repository/raw/:location...']
 pub fn (mut app App) handle_raw(mut ctx Context, username string, repo_name string, location string) veb.Result {
 	repo := app.find_repo_by_name_and_username(repo_name, username) or { return ctx.not_found() }
