@@ -240,7 +240,7 @@ pub fn (mut app App) handle_update_repo_features(mut ctx Context, username strin
 	disable_projects := 'projects_enabled' !in ctx.form
 	disable_milestones := 'milestones_enabled' !in ctx.form
 
-	app.update_repo_features(repo.id, disable_discussions, disable_projects, disable_milestones, repo.disable_wiki) or { app.info(err.str()) }
+	app.update_repo_features(repo.id, disable_discussions, disable_projects, disable_milestones) or { app.info(err.str()) }
 
 	return ctx.redirect('/${username}/${repo_name}/settings')
 }

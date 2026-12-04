@@ -739,7 +739,6 @@ fn (mut app App) migrate_tables() ! {
 	app.add_missing_column('Repo', 'disable_discussions', db_bool_column_type())!
 	app.add_missing_column('Repo', 'disable_projects', db_bool_column_type())!
 	app.add_missing_column('Repo', 'disable_milestones', db_bool_column_type())!
-	app.add_missing_column('Repo', 'disable_wiki', db_bool_column_type())!
 	app.add_missing_column('Repo', 'is_pinned', db_bool_column_type())!
 	app.add_missing_column('Repo', 'logo', "TEXT NOT NULL DEFAULT ''")!
 	app.add_missing_column('Repo', 'created_at', 'INTEGER NOT NULL DEFAULT 0')!
