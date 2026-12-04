@@ -1162,3 +1162,31 @@ pub fn (mut app App) handle_raw(mut ctx Context, username string, repo_name stri
 	}
 	return ctx.ok(file_source)
 }
+
+@['/:username/:repo_name/wiki']
+pub fn (mut app App) wiki(mut ctx Context, username string, repo_name string) veb.Result {
+	return app.wiki_page(mut ctx, username, repo_name, 'Home')
+}
+
+@['/:username/:repo_name/wiki/:page...']
+pub fn (mut app App) wiki_page(mut ctx Context, username string, repo_name string, page string) veb.Result {
+	repo := app.find_repo_by_name_and_username(repo_name, username) or { return ctx.not_found() }
+	if !app.can_read_repo(ctx, repo) {
+		return ctx.not_found()
+	}
+	mut wiki_branch := 'wiki'
+	if git.Git.exec_in_dir(repo.git_dir, ['rev-parse', '--verify', wiki_branch]).exit_code != 0 {
+		wiki_branch = repo.primary_branch
+	}
+	page_name := if page == '' { 'Home' } else { page }
+	res := git.Git.exec_in_dir(repo.git_dir, ['show', '${wiki_branch}:${page_name}.md'])
+	mut content := ''
+	if res.exit_code == 0 {
+		content = res.output
+	} else {
+		content = 'Page not found.'
+	}
+	wiki_content := veb.RawHtml(highlight.convert_markdown_to_html(content))
+	ctx.set_page_title(['Wiki', '/'])
+	return $veb.html('templates/wiki.html')
+}
