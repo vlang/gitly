@@ -4,7 +4,6 @@ import veb
 import time
 import api
 import git
-import os
 
 @['/api/v1/:user/:repo_name/:branch_name/commits/count']
 fn (mut app App) handle_commits_count(mut ctx Context, username string, repo_name string, branch_name string) veb.Result {
@@ -33,7 +32,7 @@ fn (mut app App) handle_commits_count(mut ctx Context, username string, repo_nam
 	// app.debug("${branch} ${count}" )
 	return ctx.json(api.ApiCommitCount{
 		success: true
-		result:  count
+		result: count
 	})
 }
 
@@ -160,12 +159,8 @@ pub fn (mut app App) commit_graph(mut ctx Context, username string, repo_name st
 	return $veb.html()
 }
 
-
 @['/:username/:repo_name/revert/:hash'; post]
 pub fn (mut app App) handle_revert_commit(mut ctx Context, username string, repo_name string, hash string) veb.Result {
-
-@['/:username/:repo_name/cherry-pick/:hash'; post]
-pub fn (mut app App) handle_cherry_pick(mut ctx Context, username string, repo_name string, hash string) veb.Result {
 	repo := app.find_repo_by_name_and_username(repo_name, username) or { return ctx.not_found() }
 	if !app.can_admin_repo(ctx, repo) {
 		return ctx.not_found()
@@ -201,6 +196,15 @@ pub fn (mut app App) handle_cherry_pick(mut ctx Context, username string, repo_n
 		return ctx.redirect('/${username}/${repo_name}/-/commits/${branch}')
 	}
 	return ctx.redirect('/${username}/${repo_name}/-/commits/${branch}')
+}
+
+@['/:username/:repo_name/cherry-pick/:hash'; post]
+pub fn (mut app App) handle_cherry_pick(mut ctx Context, username string, repo_name string, hash string) veb.Result {
+	repo := app.find_repo_by_name_and_username(repo_name, username) or { return ctx.not_found() }
+	if !app.can_admin_repo(ctx, repo) {
+		return ctx.not_found()
+	}
+	branch := ctx.form['branch'] or { repo.primary_branch }
 	target := ctx.form['target_branch'] or { branch }
 	if !is_safe_ref(branch) || !is_safe_ref(target) || !is_valid_commit_hash(hash) {
 		ctx.error('Invalid ref')
