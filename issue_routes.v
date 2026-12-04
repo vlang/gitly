@@ -495,3 +495,31 @@ pub fn (mut app App) user_issues(mut ctx Context, username string, tab string) v
 	ctx.set_page_title([tab_title, user.username])
 	return $veb.html()
 }
+
+@['/:username/:repo_name/issues/batch'; post]
+pub fn (mut app App) handle_batch_issues(mut ctx Context, username string, repo_name string) veb.Result {
+	repo := app.find_repo_by_name_and_username(repo_name, username) or { return ctx.not_found() }
+	if !app.can_admin_repo(ctx, repo) {
+		return ctx.not_found()
+	}
+	action := ctx.form['action'] or { '' }
+	ids_raw := ctx.form['issue_ids'] or { '' }
+	for part in ids_raw.split(',') {
+		id := part.trim_space().int()
+		if id <= 0 { continue }
+		issue := app.find_issue_by_id(id) or { continue }
+		if issue.repo_id != repo.id {
+			continue
+		}
+		match action {
+			'close' {
+				app.set_issue_status(id, .closed) or { app.info(err.str()) }
+			}
+			'open' {
+				app.set_issue_status(id, .open) or { app.info(err.str()) }
+			}
+			else {}
+		}
+	}
+	return ctx.redirect('/${username}/${repo_name}/issues')
+}
