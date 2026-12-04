@@ -1,11 +1,6 @@
 name: CI
 
-'on':
-  push:
-    branches-ignore:
-    - master
-    tags:
-    - "**"
+on: [push, pull_request]
 
 jobs:
   ubuntu-gcc:
