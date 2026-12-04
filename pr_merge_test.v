@@ -93,3 +93,66 @@ fn test_expected_old_ref_update_does_not_overwrite_concurrent_change() {
 	assert rejected
 	assert must_git(['-C', bare_dir, 'rev-parse', 'main']) == concurrent_sha
 }
+
+fn test_fast_forward_pr_base_at_head() {
+	tmp_dir := os.join_path(os.temp_dir(), 'gitly_ff_pr_test_${os.getpid()}')
+	os.rmdir_all(tmp_dir) or {}
+	os.mkdir_all(tmp_dir)!
+	defer {
+		os.rmdir_all(tmp_dir) or {}
+	}
+	work_dir := os.join_path(tmp_dir, 'work')
+	bare_dir := os.join_path(tmp_dir, 'repo.git')
+	must_git(['init', '-b', 'main', work_dir])
+	must_git(['-C', work_dir, 'config', 'user.name', 'Test User'])
+	must_git(['-C', work_dir, 'config', 'user.email', 'test@example.com'])
+	os.write_file(os.join_path(work_dir, 'file.txt'), 'base\n')!
+	must_git(['-C', work_dir, 'add', 'file.txt'])
+	must_git(['-C', work_dir, 'commit', '-m', 'base'])
+	must_git(['-C', work_dir, 'checkout', '-b', 'feature'])
+	os.write_file(os.join_path(work_dir, 'file.txt'), 'feature\n')!
+	must_git(['-C', work_dir, 'commit', '-am', 'feature'])
+	feature_sha := must_git(['-C', work_dir, 'rev-parse', 'feature'])
+	must_git(['init', '--bare', bare_dir])
+	must_git(['-C', work_dir, 'remote', 'add', 'origin', bare_dir])
+	must_git(['-C', work_dir, 'push', 'origin', 'main', 'feature'])
+	repo := Repo{
+		git_dir: bare_dir
+	}
+	ff_sha := fast_forward_pr_base_at_head(repo, 'main', 'feature', feature_sha)!
+	assert ff_sha == feature_sha
+	assert must_git(['-C', bare_dir, 'rev-parse', 'main']) == feature_sha
+}
+
+fn test_fast_forward_pr_base_rejects_diverged() {
+	tmp_dir := os.join_path(os.temp_dir(), 'gitly_ff_diverged_${os.getpid()}')
+	os.rmdir_all(tmp_dir) or {}
+	os.mkdir_all(tmp_dir)!
+	defer {
+		os.rmdir_all(tmp_dir) or {}
+	}
+	work_dir := os.join_path(tmp_dir, 'work')
+	bare_dir := os.join_path(tmp_dir, 'repo.git')
+	must_git(['init', '-b', 'main', work_dir])
+	must_git(['-C', work_dir, 'config', 'user.name', 'Test User'])
+	must_git(['-C', work_dir, 'config', 'user.email', 'test@example.com'])
+	os.write_file(os.join_path(work_dir, 'file.txt'), 'base\n')!
+	must_git(['-C', work_dir, 'add', 'file.txt'])
+	must_git(['-C', work_dir, 'commit', '-m', 'base'])
+	must_git(['-C', work_dir, 'checkout', '-b', 'feature'])
+	os.write_file(os.join_path(work_dir, 'file.txt'), 'feature\n')!
+	must_git(['-C', work_dir, 'commit', '-am', 'feature'])
+	feature_sha := must_git(['-C', work_dir, 'rev-parse', 'feature'])
+	must_git(['-C', work_dir, 'checkout', 'main'])
+	os.write_file(os.join_path(work_dir, 'file.txt'), 'main-diverged\n')!
+	must_git(['-C', work_dir, 'commit', '-am', 'diverge'])
+	must_git(['init', '--bare', bare_dir])
+	must_git(['-C', work_dir, 'remote', 'add', 'origin', bare_dir])
+	must_git(['-C', work_dir, 'push', 'origin', 'main', 'feature'])
+	repo := Repo{
+		git_dir: bare_dir
+	}
+	mut failed := false
+	fast_forward_pr_base_at_head(repo, 'main', 'feature', feature_sha) or { failed = true }
+	assert failed
+}

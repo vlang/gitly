@@ -333,9 +333,9 @@ fn ai_authorization_request(user User, session_token string, form map[string]str
 
 fn ai_authorization_post(mut app App, mut ctx Context, repo Repo, pr PullRequest, apply bool) {
 	if apply {
-		app.apply_pull_request_ai_fix(mut ctx, repo.user_name, repo.name, pr.id.str())
+		app.ai_fix_apply(mut ctx, repo.user_name, repo.name, pr.id.str())
 	} else {
-		app.generate_pull_request_ai_fix(mut ctx, repo.user_name, repo.name, pr.id.str())
+		app.ai_fix_generate(mut ctx, repo.user_name, repo.name, pr.id.str())
 	}
 }
 
@@ -378,7 +378,7 @@ fn test_ai_fix_posts_reject_csrf_stale_identity_and_invalid_patch_before_side_ef
 		}
 
 		mut malformed_patch := ai_authorization_request(user, session_token, base_form)
-		app.apply_pull_request_ai_fix(mut malformed_patch, repo.user_name, repo.name, pr.id.str())
+		app.ai_fix_apply(mut malformed_patch, repo.user_name, repo.name, pr.id.str())
 		assert malformed_patch.res.status_code == 400
 		assert malformed_patch.res.body.contains('encoding')
 		assert ai_authorization_git(['-C', repo.git_dir, 'rev-parse', 'refs/heads/feature']) == head_oid

@@ -306,7 +306,7 @@ pub fn (mut app App) api_v1_repo_issue(mut ctx Context, username string, repo_na
 		return ctx.api_not_found()
 	}
 	issue := app.find_issue_by_id(id.int()) or { return ctx.api_not_found() }
-	if issue.repo_id != repo.id || issue.is_pr {
+	if issue.repo_id != repo.id || issue.is_pr || !app.user_can_read_issue(caller.id, repo, issue) {
 		return ctx.api_not_found()
 	}
 	return ctx.json(app.issue_to_api(issue))
@@ -319,7 +319,7 @@ pub fn (mut app App) api_v1_update_issue(mut ctx Context, username string, repo_
 		return ctx.api_not_found()
 	}
 	issue := app.find_issue_by_id(id.int()) or { return ctx.api_not_found() }
-	if issue.repo_id != repo.id || issue.is_pr || !app.user_has_repo_read_access(user.id, repo) {
+	if issue.repo_id != repo.id || issue.is_pr || !app.user_has_repo_read_access(user.id, repo) || !app.user_can_read_issue(user.id, repo, issue) {
 		return ctx.api_not_found()
 	}
 	if !app.issue_user_can_manage(user.id, repo, issue) {

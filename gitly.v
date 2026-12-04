@@ -489,6 +489,9 @@ fn (mut app App) create_tables() ! {
 		create table Comment
 	}!
 	sql app.db {
+		create table CommentReaction
+	}!
+	sql app.db {
 		create table Branch
 	}!
 	sql app.db {
@@ -739,7 +742,6 @@ fn (mut app App) migrate_tables() ! {
 	app.add_missing_column('Repo', 'disable_discussions', db_bool_column_type())!
 	app.add_missing_column('Repo', 'disable_projects', db_bool_column_type())!
 	app.add_missing_column('Repo', 'disable_milestones', db_bool_column_type())!
-	app.add_missing_column('Repo', 'disable_wiki', db_bool_column_type())!
 	app.add_missing_column('Repo', 'is_pinned', db_bool_column_type())!
 	app.add_missing_column('Repo', 'logo', "TEXT NOT NULL DEFAULT ''")!
 	app.add_missing_column('Repo', 'created_at', 'INTEGER NOT NULL DEFAULT 0')!
@@ -747,6 +749,7 @@ fn (mut app App) migrate_tables() ! {
 	app.add_missing_column('Repo', 'require_signed_commits', db_bool_column_type())!
 	app.add_missing_column('Repo', 'service_desk_enabled', db_bool_column_type())!
 	app.add_missing_column('Repo', 'service_desk_token_hash', "TEXT NOT NULL DEFAULT ''")!
+	app.add_missing_column('Repo', 'topics', "TEXT NOT NULL DEFAULT ''")!
 	app.add_missing_column('Issue', 'status', 'INTEGER NOT NULL DEFAULT 0')!
 	app.add_missing_column('Release', 'created_by', 'INTEGER NOT NULL DEFAULT 0')!
 	app.add_missing_column('Release', 'is_manual', db_bool_column_type())!
@@ -754,6 +757,7 @@ fn (mut app App) migrate_tables() ! {
 	app.add_missing_column('Issue', 'milestone_id', 'INTEGER NOT NULL DEFAULT 0')!
 	app.add_missing_column('Issue', 'iteration_id', 'INTEGER NOT NULL DEFAULT 0')!
 	app.add_missing_column('Issue', 'time_estimate_minutes', 'INTEGER NOT NULL DEFAULT 0')!
+	app.add_missing_column('Issue', 'is_confidential', db_bool_column_type())!
 	app.add_missing_column('Label', 'scope', "TEXT NOT NULL DEFAULT ''")!
 	app.add_missing_column('Project', 'label_id', 'INTEGER NOT NULL DEFAULT 0')!
 	app.add_missing_column('Project', 'milestone_id', 'INTEGER NOT NULL DEFAULT 0')!

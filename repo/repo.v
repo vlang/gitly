@@ -16,11 +16,11 @@ struct Repo {
 	user_id            int
 	user_name          string
 	description        string
+	topics             string
 	is_public          bool
 	is_deleted         bool
 	users_contributed  []string @[skip]
 	users_authorized   []string @[skip]
-	nr_topics          int @[skip]
 	views_count        int
 	latest_update_hash string @[skip]
 	latest_activity    time.Time @[skip]
@@ -47,7 +47,6 @@ mut:
 	disable_discussions     bool
 	disable_projects        bool
 	disable_milestones      bool
-	disable_wiki            bool
 	is_pinned               bool
 	required_approvals      int
 	require_signed_commits  bool
@@ -65,10 +64,6 @@ fn (r &Repo) projects_enabled() bool {
 
 fn (r &Repo) milestones_enabled() bool {
 	return !r.disable_milestones
-}
-
-fn (r &Repo) wiki_enabled() bool {
-	return !r.disable_wiki
 }
 
 // log_field_separator is declared as constant in case we need to change it later
@@ -373,10 +368,16 @@ fn (mut app App) increment_file_views(file_id int) ! {
 	}!
 }
 
-fn (mut app App) update_repo_features(repo_id int, disable_discussions bool, disable_projects bool, disable_milestones bool, disable_wiki bool) ! {
+fn (mut app App) update_repo_features(repo_id int, disable_discussions bool, disable_projects bool, disable_milestones bool) ! {
 	sql app.db {
 		update Repo set disable_discussions = disable_discussions, disable_projects = disable_projects,
-		disable_milestones = disable_milestones, disable_wiki = disable_wiki where id == repo_id
+		disable_milestones = disable_milestones where id == repo_id
+	}!
+}
+
+fn (mut app App) update_repo_topics(repo_id int, new_topics string) ! {
+	sql app.db {
+		update Repo set topics = new_topics where id == repo_id
 	}!
 }
 

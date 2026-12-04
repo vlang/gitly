@@ -73,7 +73,7 @@
 
 					<section class="pr-files-diffs" data-line-comment-placeholder="@line_comment_placeholder">
 						@for fd in file_diffs
-							@{render_pr_file_diff(fd, comments_by_key, can_comment, ctx.lang)}
+							@{render_pr_file_diff(fd, comments_by_key, can_comment, ctx.lang, repo, pr)}
 						@end
 					</section>
 				</div>
