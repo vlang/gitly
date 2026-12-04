@@ -125,7 +125,7 @@ fn is_image_diff_path(path string) bool {
 }
 
 fn image_diff_html(repo Repo, pr PullRequest, fd FileDiff) string {
-	base_path := html_escape_text(fd.old_path)
+	mut base_path := html_escape_text(fd.old_path)
 	if base_path == '' {
 		base_path = html_escape_text(fd.path)
 	}
