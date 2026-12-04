@@ -84,7 +84,7 @@ fn (row PrFileTreeRow) status() string {
 	return 'M'
 }
 
-fn render_pr_file_diff(fd FileDiff, comments_by_key map[string][]PrReviewCommentWithUser, can_comment bool, lang Lang) veb.RawHtml {
+fn render_pr_file_diff(fd FileDiff, comments_by_key map[string][]PrReviewCommentWithUser, can_comment bool, lang Lang, repo Repo, pr PullRequest) veb.RawHtml {
 	mut out := strings.new_builder(1024)
 	path := html_escape_text(fd.path)
 	out.write_string('<div class=pr-diff id="diff-${path}" data-diff-path="${path}"><div class=pr-diff__header><span class=pr-diff__path>')
@@ -104,13 +104,45 @@ fn render_pr_file_diff(fd FileDiff, comments_by_key map[string][]PrReviewComment
 	}
 	out.write_string('</span><span class=pr-diff__counts><span class=pr-diff__add>+${fd.additions}</span><span class=pr-diff__del>-${fd.deletions}</span></span></div>')
 	if fd.is_binary {
-		binary_label := tr_text(lang, 'pr_binary_file')
-		out.write_string('<div class=pr-diff__binary>${binary_label}</div>')
+		if is_image_diff_path(fd.path) && pr.head_repo_id == 0 {
+			out.write_string(image_diff_html(repo, pr, fd))
+		} else {
+			binary_label := tr_text(lang, 'pr_binary_file')
+			out.write_string('<div class=pr-diff__binary>${binary_label}</div>')
+		}
 	} else {
 		out.write_string(pr_diff_table_html(fd, comments_by_key, can_comment))
 	}
 	out.write_string('</div>')
 	return veb.RawHtml(out.str())
+}
+
+fn is_image_diff_path(path string) bool {
+	lower := path.to_lower()
+	return lower.ends_with('.png') || lower.ends_with('.jpg') || lower.ends_with('.jpeg')
+		|| lower.ends_with('.gif') || lower.ends_with('.webp') || lower.ends_with('.bmp')
+		|| lower.ends_with('.ico') || lower.ends_with('.svg')
+}
+
+fn image_diff_html(repo Repo, pr PullRequest, fd FileDiff) string {
+	base_path := html_escape_text(fd.old_path)
+	if base_path == '' {
+		base_path = html_escape_text(fd.path)
+	}
+	head_path := html_escape_text(fd.path)
+	base_src := '/${repo.user_name}/${repo.name}/raw/${pr.base_branch}/${base_path}'
+	head_src := '/${repo.user_name}/${repo.name}/raw/${pr.head_branch}/${head_path}'
+	mut out := strings.new_builder(512)
+	out.write_string('<div class=pr-diff__images><div class=pr-diff__image-col><span>Base</span>')
+	if !fd.is_new {
+		out.write_string('<img src="${base_src}" alt="base ${base_path}" loading="lazy">')
+	}
+	out.write_string('</div><div class=pr-diff__image-col><span>Head</span>')
+	if !fd.is_deleted {
+		out.write_string('<img src="${head_src}" alt="head ${head_path}" loading="lazy">')
+	}
+	out.write_string('</div></div>')
+	return out.str()
 }
 
 fn tr_text(lang Lang, key string) string {
@@ -771,6 +803,52 @@ pub fn (mut app App) handle_merge_pr(mut ctx Context, username string, repo_name
 }
 
 // POST /:username/:repo_name/pull/:id/squash
+@['/:username/:repo_name/pull/:id/rebase'; post]
+pub fn (mut app App) handle_rebase_pr(mut ctx Context, username string, repo_name string, id string) veb.Result {
+	if !ctx.logged_in {
+		return ctx.redirect_to_login()
+	}
+	mut repo := app.find_repo_by_name_and_username(repo_name, username) or {
+		return ctx.not_found()
+	}
+	pr := app.find_pull_request_by_id(id.int()) or { return ctx.not_found() }
+	if pr.repo_id != repo.id {
+		return ctx.not_found()
+	}
+	if !app.user_can_merge_branch(ctx.user.id, repo, pr.base_branch) {
+		return ctx.redirect('/${username}/${repo_name}/pull/${id}')
+	}
+	if !pr.is_open() {
+		return ctx.redirect('/${username}/${repo_name}/pull/${id}')
+	}
+	app.refresh_cross_fork_pr_head(repo, pr) or {
+		ctx.error('Rebase failed: ${err}')
+		return ctx.redirect('/${username}/${repo_name}/pull/${id}')
+	}
+	head_oid := app.pull_request_head_oid(pr) or {
+		ctx.error('Rebase failed: ${err}')
+		return ctx.redirect('/${username}/${repo_name}/pull/${id}')
+	}
+	if !app.pull_request_approvals_satisfied_at_head(pr, repo, head_oid) {
+		ctx.error('Merge request approvals are still required')
+		return ctx.redirect('/${username}/${repo_name}/pull/${id}')
+	}
+	app.enforce_security_gate(repo, pr.base_branch, head_oid) or {
+		ctx.error('Rebase blocked by security policy: ${err}')
+		return ctx.redirect('/${username}/${repo_name}/pull/${id}')
+	}
+	ff_sha := fast_forward_pr_base_at_head(repo, pr.base_branch, pr.head_ref(), head_oid) or {
+		ctx.error('Rebase failed: ${err}')
+		return ctx.redirect('/${username}/${repo_name}/pull/${id}')
+	}
+	app.complete_pr_merge(repo, pr, ff_sha) or {
+		ctx.error('Rebased but failed to update PR record')
+		return ctx.redirect('/${username}/${repo_name}/pull/${id}')
+	}
+	return ctx.redirect('/${username}/${repo_name}/pull/${id}')
+}
+
+// POST /:username/:repo_name/pull/:id/squash
 @['/:username/:repo_name/pull/:id/squash'; post]
 pub fn (mut app App) handle_squash_pr(mut ctx Context, username string, repo_name string, id string) veb.Result {
 	if !ctx.logged_in {
@@ -921,6 +999,29 @@ fn merge_branches_in_bare_at_head(repo Repo, base string, head_ref string, expec
 		git_commit_tree(git_dir, tree_sha, [base_sha, expected_head_oid], author, message)!
 	update_branch_ref_guarding_head(git_dir, base, commit_sha, base_sha, head_ref, expected_head_oid)!
 	return commit_sha
+}
+
+// fast_forward_pr_base_at_head fast-forwards base to the reviewed head OID.
+// It is the first selectable rebase-merge method: safe when base is an
+// ancestor of head, otherwise it fails and asks the user to rebase locally.
+fn fast_forward_pr_base_at_head(repo Repo, base string, head_ref string, expected_head_oid string) !string {
+	if !is_safe_ref(base) || !is_safe_ref(head_ref) || !is_full_git_oid(expected_head_oid) {
+		return error('invalid branch name')
+	}
+	git_dir := repo.git_dir
+	base_sha := git_rev_parse(git_dir, base)!
+	current_head_oid := git_rev_parse(git_dir, head_ref)!
+	if current_head_oid != expected_head_oid {
+		return error('merge request head changed; approval is stale')
+	}
+	if base_sha == expected_head_oid {
+		return expected_head_oid
+	}
+	if !git_is_ancestor(git_dir, base_sha, expected_head_oid) {
+		return error('cannot fast-forward: base has diverged, rebase locally then push')
+	}
+	update_branch_ref_guarding_head(git_dir, base, expected_head_oid, base_sha, head_ref, expected_head_oid)!
+	return expected_head_oid
 }
 
 // squash_branches_in_bare_at_head computes the merge result and writes one new

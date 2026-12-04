@@ -33,3 +33,35 @@ fn test_parse_unified_diff_preserves_binary_path_with_spaces() {
 	assert files[0].path == 'assets/image new.png'
 	assert files[0].is_binary
 }
+
+fn test_is_image_diff_path_detects_images() {
+	assert is_image_diff_path('assets/logo.png')
+	assert is_image_diff_path('docs/Shot.JPG')
+	assert is_image_diff_path('a/b/c.GiF')
+	assert is_image_diff_path('img/photo.webp')
+	assert is_image_diff_path('icon.svg')
+	assert !is_image_diff_path('main.v')
+	assert !is_image_diff_path('README.md')
+	assert !is_image_diff_path('archive.zip')
+	assert !is_image_diff_path('image.png.txt')
+}
+
+fn test_image_diff_html_renders_side_by_side() {
+	repo := Repo{
+		user_name: 'alice'
+		name:      'demo'
+	}
+	pr := PullRequest{
+		base_branch: 'main'
+		head_branch: 'feature'
+	}
+	fd := FileDiff{
+		path:      'assets/logo.png'
+		old_path:  'assets/logo.png'
+		is_binary: true
+	}
+	html := image_diff_html(repo, pr, fd)
+	assert html.contains('/alice/demo/raw/main/assets/logo.png')
+	assert html.contains('/alice/demo/raw/feature/assets/logo.png')
+	assert html.contains('<img')
+}
