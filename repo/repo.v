@@ -16,6 +16,7 @@ struct Repo {
 	user_id            int
 	user_name          string
 	description        string
+	topics             string
 	is_public          bool
 	is_deleted         bool
 	users_contributed  []string @[skip]
@@ -371,6 +372,12 @@ fn (mut app App) update_repo_features(repo_id int, disable_discussions bool, dis
 	sql app.db {
 		update Repo set disable_discussions = disable_discussions, disable_projects = disable_projects,
 		disable_milestones = disable_milestones where id == repo_id
+	}!
+}
+
+fn (mut app App) update_repo_topics(repo_id int, new_topics string) ! {
+	sql app.db {
+		update Repo set topics = new_topics where id == repo_id
 	}!
 }
 

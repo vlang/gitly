@@ -245,6 +245,19 @@ pub fn (mut app App) handle_update_repo_features(mut ctx Context, username strin
 	return ctx.redirect('/${username}/${repo_name}/settings')
 }
 
+@['/:username/:repo_name/settings/topics'; post]
+pub fn (mut app App) handle_update_repo_topics(mut ctx Context, username string, repo_name string) veb.Result {
+	repo := app.find_repo_by_name_and_username(repo_name, username) or {
+		return ctx.redirect_to_repository(username, repo_name)
+	}
+	if !app.can_admin_repo(ctx, repo) {
+		return ctx.redirect_to_repository(username, repo_name)
+	}
+	topics := ctx.form['topics'] or { '' }
+	app.update_repo_topics(repo.id, topics) or { app.info(err.str()) }
+	return ctx.redirect('/${username}/${repo_name}/settings')
+}
+
 @['/:user/:repo_name/delete'; post]
 pub fn (mut app App) handle_repo_delete(mut ctx Context, username string, repo_name string) veb.Result {
 	repo := app.find_repo_by_name_and_username(repo_name, username) or {
