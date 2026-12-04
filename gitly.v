@@ -489,6 +489,9 @@ fn (mut app App) create_tables() ! {
 		create table Comment
 	}!
 	sql app.db {
+		create table CommentReaction
+	}!
+	sql app.db {
 		create table Branch
 	}!
 	sql app.db {
