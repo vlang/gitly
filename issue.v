@@ -17,6 +17,7 @@ mut:
 	comments_count        int
 	title                 string
 	text                  string
+	is_confidential       bool
 	created_at            int
 	status                IssueStatus
 	linked_issues         []int @[skip]

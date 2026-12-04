@@ -757,6 +757,7 @@ fn (mut app App) migrate_tables() ! {
 	app.add_missing_column('Issue', 'milestone_id', 'INTEGER NOT NULL DEFAULT 0')!
 	app.add_missing_column('Issue', 'iteration_id', 'INTEGER NOT NULL DEFAULT 0')!
 	app.add_missing_column('Issue', 'time_estimate_minutes', 'INTEGER NOT NULL DEFAULT 0')!
+	app.add_missing_column('Issue', 'is_confidential', db_bool_column_type())!
 	app.add_missing_column('Label', 'scope', "TEXT NOT NULL DEFAULT ''")!
 	app.add_missing_column('Project', 'label_id', 'INTEGER NOT NULL DEFAULT 0')!
 	app.add_missing_column('Project', 'milestone_id', 'INTEGER NOT NULL DEFAULT 0')!
