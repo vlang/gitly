@@ -91,6 +91,24 @@ The Gitly process must be able to atomically update that file. It preserves entr
 
 Fork and mirror behavior, including private-source visibility, divergence handling, credential encryption, SSH host-key pinning, and internal-host allowlisting, is documented in [docs/repository-forks-mirrors.md](docs/repository-forks-mirrors.md).
 
+### Container registry
+
+Gitly serves a Docker/OCI registry on the same host as the web app. Create a
+repository, then use its `{owner}/{repository}` as the image name:
+
+```sh
+docker login git.example.com --username alice
+docker build -t git.example.com/alice/app:latest .
+docker push git.example.com/alice/app:latest
+docker pull git.example.com/alice/app:latest
+```
+
+Use a personal access token with `write_repository` scope as the password for
+pushes. Public images allow anonymous pulls; private images inherit repository
+access. The repository's **Platform** page provides image listing, protection,
+deletion, and retention. See [Container registry](docs/container-registry.md) for
+digest pulls, multi-platform images, deployment settings, and compatibility limits.
+
 Package delivery, security ingestion, operational APIs, backups, identity provisioning, and scaling configuration are documented in [docs/platform.md](docs/platform.md).
 
 ## Tests

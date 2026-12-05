@@ -66,6 +66,8 @@ mut:
 	config     config.Config
 	settings   Settings
 	port       int
+	// Shared-secret deployments accept registry bearer tokens across instances.
+	registry_signing_key []u8
 }
 
 pub struct Context {
@@ -98,6 +100,7 @@ fn new_app() !&App {
 		db: connect_db(conf)!
 		config: conf
 		started_at: time.now().unix()
+		registry_signing_key: registry_signing_key_for_secret(conf.storage_secret)!
 	}
 
 	set_rand_crypto_safe_seed()

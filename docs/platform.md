@@ -6,7 +6,7 @@ Gitly keeps CI execution in its separate CI repository, but provides the reposit
 
 The package API stores immutable coordinates for generic, npm, Maven, PyPI, NuGet, Composer, and Helm artifacts. A publish may include a provenance statement, signature, and key identifier. Artifacts are content-addressed and verified again when read. Maintainers can yank packages and configure cleanup by age, latest-version count, and yanked status.
 
-OCI clients can use `/v2/` and the project-scoped `/v2/{namespace}/{project}` endpoints. Monolithic and resumable blob uploads, digest checks, blob/manifest `HEAD` and `GET`, and manifest `PUT` are supported. Maintainers can protect a manifest from replacement/deletion and configure retention. Basic authentication accepts a user credential/PAT or a repository deploy token with the corresponding repository scope.
+Docker and OCI clients use `/v2/` and the project-scoped `/v2/{namespace}/{project}` endpoints. The registry supports authenticated push/pull, anonymous public pulls, resumable uploads, digest-pinned manifests, multi-platform indexes, tag pagination, and manifest deletion. Maintainers can protect manifests and configure retention. Bearer tokens and direct Basic authentication reuse Gitly user/PAT and repository deploy-token permissions. See [Container registry](container-registry.md) for commands, configuration, and compatibility limits.
 
 Dependency proxy requests require Reporter access, an explicit `dependency_proxy_allowed_hosts` entry, and a destination that resolves only to public addresses. Redirects are disabled. Responses are size-limited, cached, and integrity checked.
 
@@ -48,6 +48,7 @@ Configuration keys have equivalent uppercase `GITLY_` environment variables:
 
 - `object_storage_path`: local artifact volume; defaults to `.gitly-objects` below repository storage.
 - `object_storage_url` and `object_storage_token`: authenticated HTTP `GET`/`PUT`/`DELETE` adapter. The configured service must provide durable atomic object semantics.
+- `object_storage_gc_enabled`: opt-in physical blob reclamation during repository housekeeping; false by default. Enable only with artifact publication paused across all instances, then disable before resuming writes. Logical package/container retention remains available independently.
 - `max_package_size_bytes`: maximum in-memory package, OCI, proxy, or export object size; defaults to 500 MiB.
 - `dependency_proxy_allowed_hosts`: exact hosts or parent domains allowed for outbound dependency fetches.
 - `instance_id`: stable process identifier used for job leases and HA visibility.

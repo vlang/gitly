@@ -12,6 +12,7 @@
 	"object_storage_path": "",
 	"object_storage_url": "",
 	"object_storage_token": "",
+	"object_storage_gc_enabled": false,
 	"max_package_size_bytes": 524288000,
 	"dependency_proxy_allowed_hosts": [],
 	"instance_id": "",

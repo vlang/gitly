@@ -11,17 +11,6 @@ struct ContainerBlobResponse {
 	size   i64
 }
 
-fn container_upload_location(repo Repo, uuid string) string {
-	return '/v2/${repo.user_name}/${repo.name}/blobs/uploads/${uuid}'
-}
-
-fn set_container_upload_headers(mut ctx Context, repo Repo, upload ContainerUpload) {
-	ctx.set_custom_header('Location', container_upload_location(repo, upload.uuid)) or {}
-	ctx.set_custom_header('Docker-Upload-UUID', upload.uuid) or {}
-	last := if upload.size > 0 { upload.size - 1 } else { 0 }
-	ctx.set_custom_header('Range', '0-${last}') or {}
-}
-
 fn (mut app App) platform_dashboard(mut ctx Context, username string, repo_name string,
 	created_secret string) veb.Result {
 	repo := app.find_repo_by_name_and_username(repo_name, username) or { return ctx.not_found() }
@@ -196,7 +185,7 @@ pub fn (mut app App) api_v1_upload_container_blob(mut ctx Context, username stri
 	}
 	return ctx.json(ContainerBlobResponse{
 		digest: 'sha256:${blob.oid}'
-		size: blob.size
+		size:   blob.size
 	})
 }
 
@@ -221,116 +210,6 @@ pub fn (mut app App) api_v1_container_manifests(mut ctx Context, username string
 		return ctx.api_not_found()
 	}
 	return ctx.json(app.list_container_manifests(repo.id))
-}
-
-@['/v2/']
-pub fn (mut app App) oci_registry_ping(mut ctx Context) veb.Result {
-	ctx.set_custom_header('Docker-Distribution-Api-Version', 'registry/2.0') or {}
-	return ctx.ok('')
-}
-
-@['/v2/:username/:repo_name/blobs/uploads/'; post]
-pub fn (mut app App) oci_start_blob_upload(mut ctx Context, username string,
-	repo_name string) veb.Result {
-	repo := app.find_repo_by_name_and_username(repo_name, username) or { return ctx.not_found() }
-	identity := app.check_git_http_access(mut ctx, repo, true) or { return veb.no_result() }
-	upload := app.start_container_upload(repo, identity.user_id, identity.access_level) or {
-		return ctx.api_error_response(400, 'Bad Request', err.msg())
-	}
-	set_container_upload_headers(mut ctx, repo, upload)
-	ctx.res.status_code = 202
-	return ctx.ok('')
-}
-
-@['/v2/:username/:repo_name/blobs/uploads/:uuid'; 'patch']
-pub fn (mut app App) oci_append_blob_upload(mut ctx Context, username string, repo_name string,
-	uuid string) veb.Result {
-	repo := app.find_repo_by_name_and_username(repo_name, username) or { return ctx.not_found() }
-	identity := app.check_git_http_access(mut ctx, repo, true) or { return veb.no_result() }
-	upload := app.append_container_upload(repo, uuid, identity.access_level, ctx.req.data.bytes()) or {
-		return ctx.api_error_response(400, 'Bad Request', err.msg())
-	}
-	set_container_upload_headers(mut ctx, repo, upload)
-	ctx.res.status_code = 202
-	return ctx.ok('')
-}
-
-@['/v2/:username/:repo_name/blobs/uploads/:uuid'; put]
-pub fn (mut app App) oci_finish_blob_upload(mut ctx Context, username string, repo_name string,
-	uuid string) veb.Result {
-	repo := app.find_repo_by_name_and_username(repo_name, username) or { return ctx.not_found() }
-	identity := app.check_git_http_access(mut ctx, repo, true) or { return veb.no_result() }
-	digest := ctx.query['digest'] or { '' }
-	blob := app.finish_container_upload(repo, uuid, identity.user_id, identity.access_level, digest, ctx.req.data.bytes()) or { return ctx.api_error_response(400, 'Bad Request', err.msg()) }
-	ctx.set_custom_header('Location', '/v2/${repo.user_name}/${repo.name}/blobs/sha256:${blob.oid}') or {}
-	ctx.set_custom_header('Docker-Content-Digest', 'sha256:${blob.oid}') or {}
-	ctx.res.status_code = 201
-	return ctx.ok('')
-}
-
-@['/v2/:username/:repo_name/blobs/uploads/:uuid'; 'delete']
-pub fn (mut app App) oci_cancel_blob_upload(mut ctx Context, username string, repo_name string,
-	uuid string) veb.Result {
-	repo := app.find_repo_by_name_and_username(repo_name, username) or { return ctx.not_found() }
-	app.check_git_http_access(mut ctx, repo, true) or { return veb.no_result() }
-	app.cancel_container_upload(repo.id, uuid) or { return ctx.not_found() }
-	ctx.res.status_code = 204
-	return ctx.ok('')
-}
-
-@['/v2/:username/:repo_name/blobs/:digest'; 'head']
-pub fn (mut app App) oci_head_blob(mut ctx Context, username string, repo_name string,
-	digest string) veb.Result {
-	repo := app.find_repo_by_name_and_username(repo_name, username) or { return ctx.not_found() }
-	if !repo.is_public {
-		app.check_git_http_access(mut ctx, repo, false) or { return veb.no_result() }
-	}
-	clean := if digest.starts_with('sha256:') { digest[7..] } else { digest }
-	if !app.repo_has_container_blob(repo.id, digest) {
-		return ctx.not_found()
-	}
-	blob := app.find_platform_blob_by_oid(clean) or { return ctx.not_found() }
-	ctx.set_content_type('application/octet-stream')
-	ctx.set_header(.content_length, blob.size.str())
-	ctx.set_custom_header('Docker-Content-Digest', 'sha256:${blob.oid}') or {}
-	return ctx.ok('')
-}
-
-@['/v2/:username/:repo_name/blobs/:digest']
-pub fn (mut app App) oci_get_blob(mut ctx Context, username string, repo_name string,
-	digest string) veb.Result {
-	repo := app.find_repo_by_name_and_username(repo_name, username) or { return ctx.not_found() }
-	if !repo.is_public {
-		app.check_git_http_access(mut ctx, repo, false) or { return veb.no_result() }
-	}
-	clean := if digest.starts_with('sha256:') { digest[7..] } else { digest }
-	if !app.repo_has_container_blob(repo.id, digest) {
-		return ctx.not_found()
-	}
-	blob := app.find_platform_blob_by_oid(clean) or { return ctx.not_found() }
-	data := app.load_platform_blob(blob.id) or { return ctx.not_found() }
-	ctx.set_content_type('application/octet-stream')
-	ctx.set_header(.content_length, data.len.str())
-	ctx.set_custom_header('Docker-Content-Digest', 'sha256:${blob.oid}') or {}
-	return ctx.ok(data.bytestr())
-}
-
-@['/v2/:username/:repo_name/blobs/:digest'; put]
-pub fn (mut app App) oci_put_blob(mut ctx Context, username string, repo_name string,
-	digest string) veb.Result {
-	repo := app.find_repo_by_name_and_username(repo_name, username) or { return ctx.not_found() }
-	identity := app.check_git_http_access(mut ctx, repo, true) or { return veb.no_result() }
-	data := ctx.req.data.bytes()
-	expected := sha256.sum(data).hex()
-	if digest != 'sha256:${expected}' && digest != expected {
-		return ctx.api_error_response(422, 'Unprocessable Entity', 'container digest mismatch')
-	}
-	blob := app.upload_container_blob_with_access(repo, identity.user_id, identity.access_level, data) or {
-		return ctx.api_error_response(400, 'Bad Request', err.msg())
-	}
-	ctx.res.status_code = 201
-	ctx.set_custom_header('Docker-Content-Digest', 'sha256:${blob.oid}') or {}
-	return ctx.ok('')
 }
 
 @['/api/v1/repos/:username/:repo_name/container/manifests/:id/protection'; post]
@@ -368,54 +247,6 @@ pub fn (mut app App) api_v1_container_retention(mut ctx Context, username string
 	return ctx.json({
 		'job_id': job_id
 	})
-}
-
-@['/v2/:username/:repo_name/manifests/:reference']
-pub fn (mut app App) oci_get_manifest(mut ctx Context, username string, repo_name string,
-	reference string) veb.Result {
-	repo := app.find_repo_by_name_and_username(repo_name, username) or { return ctx.not_found() }
-	if !repo.is_public {
-		app.check_git_http_access(mut ctx, repo, false) or { return veb.no_result() }
-	}
-	manifest, data := app.pull_container_manifest(repo.id, repo.name, reference) or {
-		return ctx.not_found()
-	}
-	ctx.set_content_type(manifest.media_type)
-	ctx.set_custom_header('Docker-Content-Digest', manifest.digest) or {}
-	return ctx.ok(data.bytestr())
-}
-
-@['/v2/:username/:repo_name/manifests/:reference'; 'head']
-pub fn (mut app App) oci_head_manifest(mut ctx Context, username string, repo_name string,
-	reference string) veb.Result {
-	repo := app.find_repo_by_name_and_username(repo_name, username) or { return ctx.not_found() }
-	if !repo.is_public {
-		app.check_git_http_access(mut ctx, repo, false) or { return veb.no_result() }
-	}
-	manifest := app.find_container_manifest(repo.id, repo.name, reference) or {
-		return ctx.not_found()
-	}
-	ctx.set_content_type(manifest.media_type)
-	ctx.set_custom_header('Docker-Content-Digest', manifest.digest) or {}
-	blob := app.find_platform_blob_by_oid(manifest.digest.trim_string_left('sha256:')) or {
-		return ctx.not_found()
-	}
-	ctx.set_header(.content_length, blob.size.str())
-	return ctx.ok('')
-}
-
-@['/v2/:username/:repo_name/manifests/:reference'; put]
-pub fn (mut app App) oci_put_manifest(mut ctx Context, username string, repo_name string,
-	reference string) veb.Result {
-	repo := app.find_repo_by_name_and_username(repo_name, username) or { return ctx.not_found() }
-	identity := app.check_git_http_access(mut ctx, repo, true) or { return veb.no_result() }
-	media_type := ctx.get_header(.content_type) or { 'application/vnd.oci.image.manifest.v1+json' }
-	manifest := app.publish_container_manifest_with_access(repo, identity.user_id, identity.access_level, repo.name, reference, media_type, ctx.req.data.bytes()) or {
-		return ctx.api_error_response(400, 'Bad Request', err.msg())
-	}
-	ctx.res.status_code = 201
-	ctx.set_custom_header('Docker-Content-Digest', manifest.digest) or {}
-	return ctx.ok('')
 }
 
 @['/api/v1/repos/:username/:repo_name/dependency-proxy'; post]

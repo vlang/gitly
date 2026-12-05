@@ -92,18 +92,18 @@ fn test_platform_delivery_security_operations_and_administration() {
 		assert app.find_package(repo.id, artifact1.id) == none
 		assert app.find_package(repo.id, artifact2.id) != none
 
-		manifest1 := app.publish_container_manifest(repo, 2, 'project/app', 'v1', 'application/vnd.oci.image.manifest.v1+json', '{"schemaVersion":2,"v":1}'.bytes())!
+		manifest1 := app.publish_container_manifest(repo, 2, 'project/app', 'v1', 'application/vnd.oci.image.index.v1+json', '{"schemaVersion":2,"manifests":[],"annotations":{"version":"1"}}'.bytes())!
 		app.set_container_manifest_protected(repo, 1, manifest1.id, true)!
 		mut protected_replace_rejected := false
-		app.publish_container_manifest(repo, 2, 'project/app', 'v1', 'application/vnd.oci.image.manifest.v1+json', '{"schemaVersion":2,"v":2}'.bytes()) or {
+		app.publish_container_manifest(repo, 2, 'project/app', 'v1', 'application/vnd.oci.image.index.v1+json', '{"schemaVersion":2,"manifests":[],"annotations":{"version":"2"}}'.bytes()) or {
 			protected_replace_rejected = true
 		}
 		assert protected_replace_rejected
 		mut protected_delete_rejected := false
 		app.delete_container_manifest(repo, 1, manifest1.id) or { protected_delete_rejected = true }
 		assert protected_delete_rejected
-		manifest2 := app.publish_container_manifest(repo, 2, 'project/app', 'v2', 'application/vnd.oci.image.manifest.v1+json', '{"schemaVersion":2,"v":2}'.bytes())!
-		app.publish_container_manifest(repo, 2, 'project/app', 'v3', 'application/vnd.oci.image.manifest.v1+json', '{"schemaVersion":2,"v":3}'.bytes())!
+		manifest2 := app.publish_container_manifest(repo, 2, 'project/app', 'v2', 'application/vnd.oci.image.index.v1+json', '{"schemaVersion":2,"manifests":[],"annotations":{"version":"2"}}'.bytes())!
+		app.publish_container_manifest(repo, 2, 'project/app', 'v3', 'application/vnd.oci.image.index.v1+json', '{"schemaVersion":2,"manifests":[],"annotations":{"version":"3"}}'.bytes())!
 		app.set_container_retention(repo, 1, true, 1, 0, true)!
 		assert app.apply_container_retention(repo.id)! == 1
 		assert app.find_container_manifest(repo.id, 'project/app', 'v1') != none

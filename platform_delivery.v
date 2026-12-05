@@ -432,7 +432,23 @@ fn (mut app App) upload_container_blob_with_access(repo Repo, _actor_id int, acc
 	if access_level < project_access_developer {
 		return error('Developer access is required')
 	}
-	app.ensure_namespace_storage_quota(repo.user_name, i64(data.len))!
+	if i64(data.len) > app.package_size_limit() {
+		return registry_failure(413, 'BLOB_UPLOAD_INVALID', 'object exceeds the configured size limit')
+	}
+	// Reusing an existing repository link consumes no additional quota.
+	oid := sha256.sum(data).hex()
+	if app.repo_has_container_blob(repo.id, oid) {
+		if existing := app.find_platform_blob_by_oid(oid) {
+			return existing
+		}
+	}
+	mut additional_bytes := i64(data.len)
+	if existing := app.find_platform_blob_by_oid(oid) {
+		if app.namespace_has_platform_blob(repo.user_name, existing.id) {
+			additional_bytes = 0
+		}
+	}
+	app.ensure_namespace_storage_quota(repo.user_name, additional_bytes)!
 	blob := app.store_platform_blob('containers', data)!
 	existing := sql app.db {
 		select count from ContainerBlobLink where repo_id == repo.id && blob_id == blob.id
@@ -445,7 +461,12 @@ fn (mut app App) upload_container_blob_with_access(repo Repo, _actor_id int, acc
 		}
 		sql app.db {
 			insert link into ContainerBlobLink
-		}!
+		} or {
+			// Two independent uploads may finish the same layer concurrently.
+			if !app.repo_has_container_blob(repo.id, oid) {
+				return err
+			}
+		}
 	}
 	return blob
 }
@@ -507,15 +528,21 @@ fn (mut app App) append_container_upload(repo Repo, uuid string, access_level in
 
 fn (mut app App) finish_container_upload(repo Repo, uuid string, actor_id int, access_level int,
 	digest string, final_chunk []u8) !PlatformBlob {
-	if final_chunk.len > 0 {
-		app.append_container_upload(repo, uuid, access_level, final_chunk)!
+	if access_level < project_access_developer {
+		return error('Developer access is required')
 	}
 	upload := app.find_container_upload(repo.id, uuid) or { return error('container upload not found') }
-	data := app.object_store_get(upload.storage_key)!
+	if upload.size + i64(final_chunk.len) > app.package_size_limit() {
+		return error('container upload exceeds the configured size limit')
+	}
+	mut data := app.object_store_get(upload.storage_key)!
+	data << final_chunk
 	oid := sha256.sum(data).hex()
 	if digest != oid && digest != 'sha256:${oid}' {
 		return error('container digest mismatch')
 	}
+	// A failed final PUT leaves the session unchanged so a retry cannot append
+	// the same final bytes twice.
 	blob := app.upload_container_blob_with_access(repo, actor_id, access_level, data)!
 	app.cancel_container_upload(repo.id, uuid)!
 	return blob
@@ -558,15 +585,17 @@ fn (mut app App) publish_container_manifest(repo Repo, actor_id int, image_name 
 
 fn (mut app App) publish_container_manifest_with_access(repo Repo, actor_id int, access_level int,
 	image_name string, reference string, media_type string, payload []u8) !ContainerManifest {
-	if access_level < project_access_developer || !valid_registry_name(image_name)
-		|| !valid_registry_name(reference)
-		|| media_type.trim_space() == '' || media_type.len > 255 {
-		return error('invalid container manifest or Developer access is required')
+	if access_level < project_access_developer {
+		return registry_failure(403, 'DENIED', 'Developer access is required')
 	}
-	blob := app.upload_container_blob_with_access(repo, actor_id, access_level, payload)!
-	digest := 'sha256:${blob.oid}'
+	if !valid_registry_name(image_name) || image_name != image_name.trim_space()
+		|| !registry_valid_reference(reference) {
+		return registry_failure(400, 'NAME_INVALID', 'invalid image name or manifest reference')
+	}
+	media := app.validate_registry_manifest(repo.id, image_name, media_type, payload)!
+	digest := 'sha256:${sha256.sum(payload).hex()}'
 	if reference.starts_with('sha256:') && reference != digest {
-		return error('content-addressed manifest reference does not match its digest')
+		return registry_failure(400, 'DIGEST_INVALID', 'content-addressed manifest reference does not match its digest')
 	}
 	existing := sql app.db {
 		select from ContainerManifest where repo_id == repo.id && image_name == image_name
@@ -574,25 +603,28 @@ fn (mut app App) publish_container_manifest_with_access(repo Repo, actor_id int,
 	}!
 	if existing.len == 1 {
 		if existing.first().protected && existing.first().digest != digest {
-			return error('protected container manifest cannot be replaced')
+			return registry_failure(403, 'DENIED', 'protected container manifest cannot be replaced')
 		}
-		id := existing.first().id
-		now := int(time.now().unix())
-		not_deleted := false
-		sql app.db {
-			update ContainerManifest set digest = digest, media_type = media_type,
-			blob_id = blob.id, created_by = actor_id, created_at = now,
-			is_deleted = not_deleted where id == id
-		}!
-		return app.find_container_manifest(repo.id, image_name, reference) or {
-			return error('container manifest was not updated')
+		if !existing.first().is_deleted {
+			app.preserve_container_digest(existing.first())!
 		}
 	}
-	db_insert_returning_id(mut app.db, 'ContainerManifest', ['repo_id', 'image_name', 'reference',
-		'digest', 'media_type', 'blob_id', 'created_by', 'created_at', 'pulled_at', 'pull_count',
-		'protected', 'is_deleted'], [repo.id.str(), image_name.trim_space(), reference.trim_space(),
-		digest, media_type.trim_space(), blob.id.str(), actor_id.str(), int(time.now().unix()).str(),
-		'0', '0', db_bool_value(false), db_bool_value(false)])!
+	blob := app.upload_container_blob_with_access(repo, actor_id, access_level, payload)!
+	record := new_container_manifest_record(repo, actor_id, image_name, reference, media, blob)
+	app.save_container_manifest_record(ContainerManifest{
+		...record
+		reference: digest
+	})!
+	if reference != digest {
+		protected_count := sql app.db {
+			select count from ContainerManifest where repo_id == repo.id && image_name == image_name
+			&& digest == digest && protected == true && is_deleted == false
+		}!
+		app.save_container_manifest_record(ContainerManifest{
+			...record
+			protected: protected_count > 0
+		})!
+	}
 	return app.find_container_manifest(repo.id, image_name, reference) or {
 		return error('container manifest was not saved')
 	}
@@ -600,10 +632,19 @@ fn (mut app App) publish_container_manifest_with_access(repo Repo, actor_id int,
 
 fn (app &App) find_container_manifest(repo_id int, image_name string,
 	reference string) ?ContainerManifest {
-	rows := sql app.db {
-		select from ContainerManifest where repo_id == repo_id && image_name == image_name
-		&& reference == reference && is_deleted == false limit 1
-	} or { []ContainerManifest{} }
+	// Match the digest column as well as explicit references so images published
+	// before immutable digest records were introduced remain pullable by digest.
+	rows := if registry_valid_digest(reference) {
+		sql app.db {
+			select from ContainerManifest where repo_id == repo_id && image_name == image_name
+			&& digest == reference && is_deleted == false order by id limit 1
+		} or { []ContainerManifest{} }
+	} else {
+		sql app.db {
+			select from ContainerManifest where repo_id == repo_id && image_name == image_name
+			&& reference == reference && is_deleted == false limit 1
+		} or { []ContainerManifest{} }
+	}
 	if rows.len != 1 {
 		return none
 	}
@@ -611,9 +652,26 @@ fn (app &App) find_container_manifest(repo_id int, image_name string,
 }
 
 fn (app &App) list_container_manifests(repo_id int) []ContainerManifest {
-	return sql app.db {
-		select from ContainerManifest where repo_id == repo_id && is_deleted == false order by id desc
-	} or { []ContainerManifest{} }
+	mut rows := sql app.db {
+		select from ContainerManifest where repo_id == repo_id && is_deleted == false
+		order by id desc
+	} or { return []ContainerManifest{} }
+	rows.sort_with_compare(fn (a &ContainerManifest, b &ContainerManifest) int {
+		if a.created_at != b.created_at {
+			return if a.created_at > b.created_at { -1 } else { 1 }
+		}
+		return if a.id > b.id { -1 } else if a.id < b.id { 1 } else { 0 }
+	})
+	mut tagged := map[string]bool{}
+	for row in rows {
+		if !row.reference.starts_with('sha256:') {
+			tagged['${row.image_name}/${row.digest}'] = true
+		}
+	}
+	// Show each tag and genuinely untagged digest, not a duplicate canonical row
+	// for every image in the dashboard or retention counters.
+	return rows.filter(!it.reference.starts_with('sha256:')
+		|| '${it.image_name}/${it.digest}' !in tagged)
 }
 
 fn (mut app App) pull_container_manifest(repo_id int, image_name string,
@@ -634,30 +692,32 @@ fn (mut app App) set_container_manifest_protected(repo Repo, actor_id int, manif
 	if app.repo_access_level(actor_id, repo) < project_access_maintainer {
 		return error('Maintainer access is required')
 	}
-	manifest := app.list_container_manifests(repo.id).filter(it.id == manifest_id)
+	manifest := sql app.db {
+		select from ContainerManifest where id == manifest_id && repo_id == repo.id
+		&& is_deleted == false limit 1
+	}!
 	if manifest.len != 1 {
 		return error('container manifest not found')
 	}
+	digest := manifest.first().digest
+	image_name := manifest.first().image_name
 	sql app.db {
-		update ContainerManifest set protected = protected where id == manifest_id && repo_id == repo.id
+		update ContainerManifest set protected = protected where repo_id == repo.id
+		&& image_name == image_name && digest == digest && is_deleted == false
 	}!
 }
 
 fn (mut app App) delete_container_manifest(repo Repo, actor_id int, manifest_id int) ! {
-	if app.repo_access_level(actor_id, repo) < project_access_maintainer {
-		return error('Maintainer access is required')
-	}
-	manifests := app.list_container_manifests(repo.id).filter(it.id == manifest_id)
+	manifests := sql app.db {
+		select from ContainerManifest where id == manifest_id && repo_id == repo.id
+		&& is_deleted == false limit 1
+	}!
 	if manifests.len != 1 {
 		return error('container manifest not found')
 	}
-	if manifests.first().protected {
-		return error('protected container manifest cannot be deleted')
-	}
-	deleted := true
-	sql app.db {
-		update ContainerManifest set is_deleted = deleted where id == manifest_id && repo_id == repo.id
-	}!
+	manifest := manifests.first()
+	app.delete_container_manifest_digest(repo, actor_id, app.repo_access_level(actor_id, repo),
+		manifest.image_name, manifest.digest)!
 }
 
 fn (mut app App) set_container_retention(repo Repo, actor_id int, enabled bool, keep_latest int,
@@ -706,9 +766,13 @@ fn (mut app App) apply_container_retention(repo_id int) !int {
 	}
 	mut seen := map[string]int{}
 	mut removed := 0
-	for manifest in app.list_container_manifests(repo_id) {
+	visible := app.list_container_manifests(repo_id)
+	referenced := app.referenced_container_manifests(repo_id)!
+	mut removed_digests := map[string]bool{}
+	for manifest in visible {
 		seen[manifest.image_name]++
-		if manifest.protected || (policy.keep_latest > 0 && seen[manifest.image_name] <= policy.keep_latest) {
+		if manifest.protected || '${manifest.image_name}/${manifest.digest}' in referenced
+			|| (policy.keep_latest > 0 && seen[manifest.image_name] <= policy.keep_latest) {
 			continue
 		}
 		is_untagged := manifest.reference.starts_with('sha256:')
@@ -718,9 +782,27 @@ fn (mut app App) apply_container_retention(repo_id int) !int {
 			deleted := true
 			manifest_id := manifest.id
 			sql app.db {
-				update ContainerManifest set is_deleted = deleted where id == manifest_id
+				update ContainerManifest set is_deleted = deleted where id == manifest_id && protected == false
 			}!
+			removed_digests['${manifest.image_name}/${manifest.digest}'] = true
 			removed++
+		}
+	}
+	// A canonical digest row is an alias while any tag points at it. Remove it
+	// only when the retention decision removed the last tag (or it was already
+	// untagged), and never when an index still needs that manifest.
+	if policy.delete_untagged {
+		for manifest in app.list_container_manifests(repo_id) {
+			key := '${manifest.image_name}/${manifest.digest}'
+			if manifest.protected || !manifest.reference.starts_with('sha256:')
+				|| key in referenced || key !in removed_digests {
+				continue
+			}
+			deleted := true
+			manifest_id := manifest.id
+			sql app.db {
+				update ContainerManifest set is_deleted = deleted where id == manifest_id && protected == false
+			}!
 		}
 	}
 	return removed
@@ -858,8 +940,10 @@ fn (mut app App) prune_unreferenced_container_links(cutoff int) ! {
 	mut referenced := map[string]bool{}
 	for manifest in manifests {
 		referenced['${manifest.repo_id}/${manifest.blob_id}'] = true
-		payload := app.load_platform_blob(manifest.blob_id) or { continue }
-		for oid in container_payload_oids(payload.bytestr()) {
+		// Collect every reference before deleting anything. An unreadable live
+		// manifest must stop cleanup, not turn its layers into garbage.
+		payload := app.load_platform_blob(manifest.blob_id)!
+		for oid in container_payload_oids(payload.bytestr())! {
 			blob := app.find_platform_blob_by_oid(oid) or { continue }
 			referenced['${manifest.repo_id}/${blob.id}'] = true
 		}
@@ -876,22 +960,4 @@ fn (mut app App) prune_unreferenced_container_links(cutoff int) ! {
 			delete from ContainerBlobLink where id == link_id
 		}!
 	}
-}
-
-fn container_payload_oids(payload string) []string {
-	mut result := []string{}
-	mut remainder := payload
-	for {
-		position := remainder.index('sha256:') or { break }
-		start := position + 7
-		if remainder.len < start + 64 {
-			break
-		}
-		oid := remainder[start..start + 64].to_lower()
-		if valid_lfs_oid(oid) && oid !in result {
-			result << oid
-		}
-		remainder = remainder[start + 64..]
-	}
-	return result
 }

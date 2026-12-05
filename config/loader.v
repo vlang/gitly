@@ -31,6 +31,9 @@ pub:
 	object_storage_path            string
 	object_storage_url             string
 	object_storage_token           string
+	// Physical blob GC is a maintenance operation: all artifact publication must
+	// be paused across instances before enabling it. Retention is independent.
+	object_storage_gc_enabled      bool
 	max_package_size_bytes         i64 = 524288000
 	dependency_proxy_allowed_hosts []string
 	instance_id                    string
@@ -78,6 +81,7 @@ pub fn read_config(path string) !Config {
 		object_storage_path: env_or('GITLY_OBJECT_STORAGE_PATH', base.object_storage_path)
 		object_storage_url: env_or('GITLY_OBJECT_STORAGE_URL', base.object_storage_url)
 		object_storage_token: env_or('GITLY_OBJECT_STORAGE_TOKEN', base.object_storage_token)
+		object_storage_gc_enabled: env_bool_or('GITLY_OBJECT_STORAGE_GC_ENABLED', base.object_storage_gc_enabled)
 		max_package_size_bytes: env_i64_or('GITLY_MAX_PACKAGE_SIZE_BYTES', base.max_package_size_bytes)
 		dependency_proxy_allowed_hosts: env_list_or('GITLY_DEPENDENCY_PROXY_ALLOWED_HOSTS', base.dependency_proxy_allowed_hosts)
 		instance_id: env_or('GITLY_INSTANCE_ID', base.instance_id)

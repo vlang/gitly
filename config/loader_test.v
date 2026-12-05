@@ -23,6 +23,7 @@ fn test_read_config_uses_database_defaults() {
 	assert !conf.cookie_secure
 	assert conf.object_storage_path == ''
 	assert conf.object_storage_url == ''
+	assert !conf.object_storage_gc_enabled
 	assert conf.max_package_size_bytes == 524288000
 	assert conf.dependency_proxy_allowed_hosts == []
 }
@@ -91,7 +92,7 @@ fn test_read_config_allows_platform_runtime_overrides() {
 	defer {
 		os.rm(path) or {}
 		for key in ['GITLY_OBJECT_STORAGE_PATH', 'GITLY_OBJECT_STORAGE_URL',
-			'GITLY_OBJECT_STORAGE_TOKEN', 'GITLY_MAX_PACKAGE_SIZE_BYTES',
+			'GITLY_OBJECT_STORAGE_TOKEN', 'GITLY_OBJECT_STORAGE_GC_ENABLED', 'GITLY_MAX_PACKAGE_SIZE_BYTES',
 			'GITLY_DEPENDENCY_PROXY_ALLOWED_HOSTS', 'GITLY_INSTANCE_ID'] {
 			os.unsetenv(key)
 		}
@@ -99,6 +100,7 @@ fn test_read_config_allows_platform_runtime_overrides() {
 	os.setenv('GITLY_OBJECT_STORAGE_PATH', '/var/lib/gitly/objects', true)
 	os.setenv('GITLY_OBJECT_STORAGE_URL', 'https://objects.example.test/gitly', true)
 	os.setenv('GITLY_OBJECT_STORAGE_TOKEN', 'object-token', true)
+	os.setenv('GITLY_OBJECT_STORAGE_GC_ENABLED', 'true', true)
 	os.setenv('GITLY_MAX_PACKAGE_SIZE_BYTES', '1048576', true)
 	os.setenv('GITLY_DEPENDENCY_PROXY_ALLOWED_HOSTS', 'registry.npmjs.org, Pypi.org ', true)
 	os.setenv('GITLY_INSTANCE_ID', 'web-1', true)
@@ -106,6 +108,7 @@ fn test_read_config_allows_platform_runtime_overrides() {
 	assert conf.object_storage_path == '/var/lib/gitly/objects'
 	assert conf.object_storage_url == 'https://objects.example.test/gitly'
 	assert conf.object_storage_token == 'object-token'
+	assert conf.object_storage_gc_enabled
 	assert conf.max_package_size_bytes == 1048576
 	assert conf.dependency_proxy_allowed_hosts == ['registry.npmjs.org', 'pypi.org']
 	assert conf.instance_id == 'web-1'

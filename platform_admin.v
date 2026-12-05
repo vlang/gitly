@@ -271,6 +271,12 @@ fn (app &App) namespace_storage_usage(namespace string) i64 {
 		for manifest in app.list_container_manifests(repo.id) {
 			blob_ids[manifest.blob_id] = true
 		}
+		container_links := sql app.db {
+			select from ContainerBlobLink where repo_id == repo.id
+		} or { []ContainerBlobLink{} }
+		for link in container_links {
+			blob_ids[link.blob_id] = true
+		}
 		links := sql app.db {
 			select from RepoLfsObject where repo_id == repo.id
 		} or { []RepoLfsObject{} }
@@ -292,6 +298,24 @@ fn (app &App) namespace_storage_usage(namespace string) i64 {
 		}
 	}
 	return total
+}
+
+fn (app &App) namespace_has_platform_blob(namespace string, blob_id int) bool {
+	repos := sql app.db {
+		select from Repo where user_name == namespace && is_deleted == false
+	} or { return false }
+	for repo in repos {
+		container_count := sql app.db {
+			select count from ContainerBlobLink where repo_id == repo.id && blob_id == blob_id
+		} or { 0 }
+		package_count := sql app.db {
+			select count from PackageArtifact where repo_id == repo.id && blob_id == blob_id
+		} or { 0 }
+		if container_count + package_count > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 fn (app &App) ensure_namespace_storage_quota(namespace string, additional_bytes i64) ! {

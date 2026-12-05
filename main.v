@@ -64,6 +64,11 @@ fn main() {
 		port: app.port
 		family: .ip
 		timeout_in_seconds: 5
+		max_request_body_size: if app.package_size_limit() > 2147483647 {
+			2147483647
+		} else {
+			int(app.package_size_limit())
+		}
 	) or { panic(err) }
 }
 

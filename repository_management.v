@@ -471,9 +471,14 @@ fn (mut app App) run_repository_housekeeping(repo Repo) !RepoHousekeeping {
 		app.finish_repository_housekeeping(repo.id, err.msg())
 		return err
 	}
-	app.prune_unreferenced_platform_blobs() or {
-		app.finish_repository_housekeeping(repo.id, err.msg())
-		return err
+	// The shared object collector takes a reference snapshot; it is not an
+	// online transaction with publishers. Keep physical deletion opt-in so an
+	// automatic housekeeping run cannot race a newly published image.
+	if app.config.object_storage_gc_enabled {
+		app.prune_unreferenced_platform_blobs() or {
+			app.finish_repository_housekeeping(repo.id, err.msg())
+			return err
+		}
 	}
 	app.finish_repository_housekeeping(repo.id, '')
 	return app.repository_housekeeping(repo.id) or { return error('housekeeping state was not saved') }
