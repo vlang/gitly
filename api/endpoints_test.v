@@ -909,7 +909,7 @@ fn test_api_v1_ci_status_callback_rejects_bad_json() {
 	resp := http.fetch(
 		method: .post
 		url: url('/api/v1/ci/status')
-		header: http.new_header(key: .content_type, value: 'application/json')
+		header: http.new_header(key: .content_type, value: 'text/plain')
 		data: 'not-json'
 	) or { panic(err) }
 	assert resp.status_code == 401
