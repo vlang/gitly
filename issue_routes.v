@@ -28,6 +28,22 @@ fn (app &App) can_manage_issue(ctx Context, repo Repo, issue Issue) bool {
 	return ctx.logged_in && app.can_read_repo(ctx, repo) && app.issue_user_can_manage(ctx.user.id, repo, issue)
 }
 
+// user_can_read_issue enforces confidential-issue visibility. The author and
+// maintainers (or above) may read it; everyone else treats it as not found.
+fn (app &App) user_can_read_issue(user_id int, repo Repo, issue Issue) bool {
+	if !issue.is_confidential {
+		return true
+	}
+	if user_id <= 0 {
+		return false
+	}
+	return issue.author_id == user_id || app.repo_access_level(user_id, repo) >= project_access_maintainer
+}
+
+fn (app &App) can_read_issue(ctx Context, repo Repo, issue Issue) bool {
+	return app.user_can_read_issue(if ctx.logged_in { ctx.user.id } else { 0 }, repo, issue)
+}
+
 @['/api/v1/:username/:repo_name/issues/count']
 fn (mut app App) handle_issues_count(username string, repo_name string) veb.Result {
 	repo := app.find_repo_by_name_and_username(repo_name, username) or {
@@ -74,13 +90,23 @@ pub fn (mut app App) handle_add_repo_issue(mut ctx Context, username string, rep
 	}
 	title := ctx.form['title']
 	text := ctx.form['text']
+	is_confidential := 'confidential' in ctx.form
 	if !valid_title(title) || !valid_body(text) {
 		ctx.error('Issue title is missing or the description is too long')
 		return ctx.redirect('/${username}/${repo_name}/issues/new')
 	}
-	app.add_issue(repo.id, ctx.user.id, title, text) or {
+	issue_id := app.add_issue_returning_id(repo.id, ctx.user.id, title, text) or {
 		app.info(err.str())
 		return ctx.redirect('/${username}/${repo_name}/issues/new')
+	}
+	if is_confidential {
+		sql app.db {
+			update Issue set is_confidential = true where id == issue_id
+		} or {
+			app.info(err.str())
+			ctx.error('Could not mark the issue confidential')
+			return ctx.redirect('/${username}/${repo_name}/issues/new')
+		}
 	}
 	app.increment_user_post(mut ctx.user) or { app.info(err.str()) }
 	app.sync_repo_open_issue_count(repo.id) or { app.info(err.str()) }
@@ -156,6 +182,9 @@ pub fn (mut app App) issues(mut ctx Context, username string, repo_name string, 
 	mut i := 0
 	for i = 0; i < repo_issues.len; i++ {
 		issue = repo_issues[i]
+		if !app.can_read_issue(ctx, repo, issue) {
+			continue
+		}
 		user = app.get_user_by_id(issue.author_id) or { placeholder_user(issue.author_id) }
 		issue.labels = app.get_issue_labels(issue.id)
 		issue.repo_author = repo.user_name
@@ -180,7 +209,7 @@ pub fn (mut app App) issue(mut ctx Context, username string, repo_name string, i
 		return ctx.not_found()
 	}
 	mut issue := app.find_issue_by_id(id.int()) or { return ctx.not_found() }
-	if issue.repo_id != repo.id || issue.is_pr {
+	if issue.repo_id != repo.id || issue.is_pr || !app.can_read_issue(ctx, repo, issue) {
 		return ctx.not_found()
 	}
 	issue_author := app.get_user_by_id(issue.author_id) or { placeholder_user(issue.author_id) }

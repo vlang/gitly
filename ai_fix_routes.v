@@ -7,12 +7,12 @@ import encoding.base64
 import veb
 
 @['/:username/:repo_name/pull/:id/ai-fix']
-pub fn (mut app App) pull_request_ai_fix(mut ctx Context, username string, repo_name string, id string) veb.Result {
+pub fn (mut app App) ai_fix_view(mut ctx Context, username string, repo_name string, id string) veb.Result {
 	return app.render_ai_fix(mut ctx, username, repo_name, id, false)
 }
 
 @['/:username/:repo_name/pull/:id/ai-fix'; post]
-pub fn (mut app App) generate_pull_request_ai_fix(mut ctx Context, username string, repo_name string, id string) veb.Result {
+pub fn (mut app App) ai_fix_generate(mut ctx Context, username string, repo_name string, id string) veb.Result {
 	return app.render_ai_fix(mut ctx, username, repo_name, id, true)
 }
 
@@ -86,7 +86,7 @@ fn (mut app App) generate_ai_fix(state AiFixContext, provider string, api_key st
 }
 
 @['/:username/:repo_name/pull/:id/ai-fix/apply'; post]
-pub fn (mut app App) apply_pull_request_ai_fix(mut ctx Context, username string, repo_name string, id string) veb.Result {
+pub fn (mut app App) ai_fix_apply(mut ctx Context, username string, repo_name string, id string) veb.Result {
 	ctx.set_header(.cache_control, 'no-store')
 	if !ctx.logged_in {
 		return ctx.redirect_to_login()
